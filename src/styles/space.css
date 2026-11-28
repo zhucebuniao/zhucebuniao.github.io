@@ -1,3 +1,9 @@
+@property --ambient-color {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(34, 72, 54, 0.14);
+}
+
 :root {
   color-scheme: dark;
   --void: #030407;
@@ -19,11 +25,6 @@ body {
   height: 100dvh;
   overflow: hidden;
   background-color: var(--void);
-  background-image: radial-gradient(
-    ellipse 72% 62% at 50% 48%,
-    rgba(16, 20, 32, 0.44) 0%,
-    rgba(3, 4, 7, 0) 74%
-  );
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -44,10 +45,25 @@ button {
   outline-offset: 4px;
 }
 
+/* Subtle deep-space ambient color temperature */
+.space-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 68% 58% at 50% 48%,
+    var(--ambient-color) 0%,
+    rgba(3, 4, 7, 0) 72%
+  );
+  transition: --ambient-color 0.9s ease;
+}
+
 /* 3D Deep Space Stage */
 .space-viewport {
   position: fixed;
   inset: 0;
+  z-index: 1;
   perspective: 1400px;
   perspective-origin: 50% 50%;
   overflow: hidden;
@@ -163,7 +179,7 @@ button {
   }
 }
 
-/* Mobile-first 3D Z-Axis Deep Space Queue */
+/* Mobile-first Continuous 3D Z-Axis Deep Space Queue */
 @media (max-width: 768px) {
   .space-viewport {
     perspective: 1100px;
@@ -173,6 +189,7 @@ button {
   .exhibit {
     height: min(58dvh, 500px);
     max-width: 72vw;
+    visibility: var(--m-vis, visible);
     opacity: var(--m-op, 1);
     transform: translate3d(
         calc(-50% + var(--m-x, 0vw)),
@@ -181,19 +198,16 @@ button {
       )
       rotateY(var(--m-ry, 0deg));
     z-index: var(--m-z-index, 1);
+    transition: height 0.52s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .exhibit img {
     filter: brightness(var(--m-dim, 1));
+    transition: box-shadow 0.45s ease;
   }
 
   .space-viewport[data-clean='true'] .exhibit[data-active='true'] {
     height: min(76dvh, 640px);
-    transform: translate3d(-50%, -50%, 60px) rotateY(0deg);
-  }
-
-  .space-viewport[data-clean='true'] .exhibit:not([data-active='true']) {
-    opacity: 0.14;
   }
 
   .space-viewport[data-clean='true'] .exhibit-inner {
@@ -203,7 +217,8 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   .exhibit,
-  .exhibit img {
+  .exhibit img,
+  .space-ambient {
     transition-duration: 0.01ms !important;
   }
 

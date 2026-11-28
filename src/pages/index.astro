@@ -1,25 +1,61 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { EXHIBITS } from '../data/exhibits';
+
+function getDesktopCoords(idx: number, total: number) {
+  if (total === 3) {
+    const presets = [
+      { x: '-25vw', y: '-4vh', z: 90, ry: 9, dim: 0.96 },
+      { x: '0vw', y: '4vh', z: -50, ry: 0, dim: 0.88 },
+      { x: '25vw', y: '-3vh', z: -240, ry: -10, dim: 0.74 },
+    ];
+    return presets[idx];
+  }
+  const ratio = total <= 1 ? 0 : (idx / (total - 1)) * 2 - 1;
+  const x = `${(ratio * 30).toFixed(1)}vw`;
+  const y = `${(idx % 2 === 0 ? -4 : 4)}vh`;
+  const z = Math.round(90 - idx * 110);
+  const ry = Number((-ratio * 10).toFixed(1));
+  const dim = Number(Math.max(0.65, 0.96 - idx * 0.08).toFixed(2));
+  return { x, y, z, ry, dim };
+}
+
+const initialAmbient = EXHIBITS[0]?.ambient ?? '46, 62, 84';
 ---
 <BaseLayout title="梦与远方" description="深空私人陈列室">
+  <div
+    class="space-ambient"
+    id="space-ambient"
+    aria-hidden="true"
+    style={`--ambient-color: rgba(${initialAmbient}, 0.14);`}
+  ></div>
+
   <main class="space-viewport" id="space-viewport" data-has-focus="false" data-clean="false">
     <div class="space-world" id="space-world">
-      {EXHIBITS.map((item, idx) => (
-        <button
-          type="button"
-          class="exhibit"
-          data-id={item.id}
-          data-index={idx}
-          aria-pressed="false"
-          aria-label={`查看 ${item.id} ${item.title}`}
-          style={`--ex-x:${item.x};--ex-y:${item.y};--ex-z:${item.z}px;--ex-ry:${item.ry}deg;--ex-dim:${item.dim};--float-delay:${idx * -2.6}s;`}
-        >
-          <span class="exhibit-inner">
-            <img src={item.src} alt={item.alt} loading="eager" decoding="async" />
-          </span>
-        </button>
-      ))}
+      {EXHIBITS.map((item, idx) => {
+        const coords = getDesktopCoords(idx, EXHIBITS.length);
+        return (
+          <button
+            type="button"
+            class="exhibit"
+            data-id={item.id}
+            data-index={idx}
+            data-ambient={item.ambient}
+            aria-pressed="false"
+            aria-label={`查看 ${item.id} ${item.alt}`}
+            style={`--ex-x:${coords.x};--ex-y:${coords.y};--ex-z:${coords.z}px;--ex-ry:${coords.ry}deg;--ex-dim:${coords.dim};--float-delay:${idx * -2.6}s;`}
+          >
+            <span class="exhibit-inner">
+              <img
+                src={item.src}
+                alt={item.alt}
+                loading={idx < 3 ? 'eager' : 'lazy'}
+                decoding="async"
+              />
+            </span>
+          </button>
+        );
+      })}
     </div>
   </main>
 

@@ -1,15 +1,22 @@
 const viewport = document.getElementById('space-viewport');
 const world = document.getElementById('space-world');
+const ambientEl = document.getElementById('space-ambient');
 const exhibits = Array.from(document.querySelectorAll<HTMLElement>('.exhibit'));
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isMobileQuery = window.matchMedia('(max-width: 768px)');
 
 let focusedId: string | null = null;
-let mobileActiveIdx = 0;
 let isCleanMode = false;
 
-// Smooth damped camera state
+// Mobile continuous Z-axis queue state
+let mobileTarget = 0;
+let mobilePos = 0;
+let dragOffset = 0;
+let isDragging = false;
+let suppressNextClick = false;
+
+// Smooth damped camera state (desktop mouse + mobile gyro)
 const target = { x: 0, y: 0, z: 0, rx: 0, ry: 0 };
 const current = { x: 0, y: 0, z: 0, rx: 0, ry: 0 };
 let rafId = 0;
@@ -18,40 +25,13 @@ function isMobile(): boolean {
   return isMobileQuery.matches;
 }
 
-function applyMobileQueue() {
-  const n = exhibits.length;
-  exhibits.forEach((el, idx) => {
-    const offset = (idx - mobileActiveIdx + n) % n;
-    const isActive = offset === 0;
-    el.dataset.active = String(isActive);
-    el.setAttribute('aria-pressed', String(isActive));
+function mod(n: number, m: number): number {
+  return ((n % m) + m) % m;
+}
 
-    if (offset === 0) {
-      el.style.setProperty('--m-x', '0vw');
-      el.style.setProperty('--m-y', '0vh');
-      el.style.setProperty('--m-z', '0px');
-      el.style.setProperty('--m-ry', '0deg');
-      el.style.setProperty('--m-op', '1');
-      el.style.setProperty('--m-dim', '1');
-      el.style.setProperty('--m-z-index', '30');
-    } else if (offset === 1) {
-      el.style.setProperty('--m-x', '27vw');
-      el.style.setProperty('--m-y', '-3vh');
-      el.style.setProperty('--m-z', '-210px');
-      el.style.setProperty('--m-ry', '-12deg');
-      el.style.setProperty('--m-op', '0.94');
-      el.style.setProperty('--m-dim', '0.62');
-      el.style.setProperty('--m-z-index', '20');
-    } else {
-      el.style.setProperty('--m-x', '-27vw');
-      el.style.setProperty('--m-y', '2vh');
-      el.style.setProperty('--m-z', '-380px');
-      el.style.setProperty('--m-ry', '12deg');
-      el.style.setProperty('--m-op', '0.82');
-      el.style.setProperty('--m-dim', '0.42');
-      el.style.setProperty('--m-z-index', '10');
-    }
-  });
+function setAmbient(rgb: string | undefined) {
+  if (!ambientEl || !rgb) return;
+  ambientEl.style.setProperty('--ambient-color', `rgba(${rgb}, 0.14)`);
 }
 
 function setCleanMode(clean: boolean) {
@@ -59,6 +39,83 @@ function setCleanMode(clean: boolean) {
   if (viewport) {
     viewport.dataset.clean = String(clean);
   }
+}
+
+function renderMobileQueue() {
+  const n = exhibits.length;
+  if (!n) return;
+
+  const pos = mobilePos + dragOffset;
+  const activeIdx = mod(mobileTarget, n);
+
+  exhibits.forEach((el, idx) => {
+    let d = mod(idx - pos, n);
+    if (d > n - 0.95) {
+      d -= n;
+    }
+
+    const isActive = idx === activeIdx;
+    el.dataset.active = String(isActive);
+    el.setAttribute('aria-pressed', String(isActive));
+
+    if (d < -0.95 || d > 2.4) {
+      el.style.setProperty('--m-vis', 'hidden');
+      el.style.setProperty('--m-op', '0');
+      el.style.setProperty('--m-z-index', '0');
+      return;
+    }
+
+    el.style.setProperty('--m-vis', 'visible');
+
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let ry = 0;
+    let op = 1;
+    let dim = 1;
+
+    if (d < 0) {
+      const t = -d;
+      x = -12 * t;
+      y = 2 * t;
+      z = 180 * t;
+      ry = 6 * t;
+      op = Math.max(0, 1 - t / 0.72);
+      dim = 1;
+    } else if (d <= 1) {
+      x = 27 * d;
+      y = -3 * d;
+      z = -210 * d;
+      ry = -12 * d;
+      op = 1 - 0.06 * d;
+      dim = 1 - 0.38 * d;
+    } else {
+      const t = d - 1;
+      const clampT = Math.min(t, 1);
+      x = 27 - 54 * clampT;
+      y = -3 + 5 * clampT;
+      z = -210 - 170 * t;
+      ry = -12 + 24 * clampT;
+      dim = Math.max(0.28, 0.62 - 0.2 * t);
+      op = d > 2.0 ? Math.max(0, 0.8 * (1 - (d - 2.0) / 0.4)) : 0.94 - 0.14 * t;
+    }
+
+    if (isCleanMode) {
+      if (isActive) {
+        z += 60;
+      } else {
+        op *= 0.16;
+      }
+    }
+
+    el.style.setProperty('--m-x', `${x.toFixed(2)}vw`);
+    el.style.setProperty('--m-y', `${y.toFixed(2)}vh`);
+    el.style.setProperty('--m-z', `${z.toFixed(1)}px`);
+    el.style.setProperty('--m-ry', `${ry.toFixed(2)}deg`);
+    el.style.setProperty('--m-op', op.toFixed(3));
+    el.style.setProperty('--m-dim', dim.toFixed(3));
+    el.style.setProperty('--m-z-index', String(Math.round(100 - d * 20)));
+  });
 }
 
 function setDesktopFocus(id: string | null) {
@@ -75,11 +132,15 @@ function setDesktopFocus(id: string | null) {
   });
 
   if (focusedId) {
+    const activeEl = exhibits.find((el) => el.dataset.id === focusedId);
+    setAmbient(activeEl?.dataset.ambient);
     target.x = 0;
     target.y = 0;
     target.z = 0;
     target.rx = 0;
     target.ry = 0;
+  } else {
+    setAmbient(exhibits[0]?.dataset.ambient);
   }
 }
 
@@ -97,6 +158,16 @@ function tick() {
     world.style.setProperty('--cam-z', `${current.z.toFixed(2)}px`);
     world.style.setProperty('--cam-rx', `${current.rx.toFixed(3)}deg`);
     world.style.setProperty('--cam-ry', `${current.ry.toFixed(3)}deg`);
+  }
+
+  if (isMobile() && !isDragging) {
+    const diff = mobileTarget - mobilePos;
+    if (Math.abs(diff) > 0.0008) {
+      mobilePos += diff * 0.14;
+    } else {
+      mobilePos = mobileTarget;
+    }
+    renderMobileQueue();
   }
 
   rafId = requestAnimationFrame(tick);
@@ -140,12 +211,50 @@ if (!reducedMotion && world) {
     },
     { passive: false },
   );
+
+  // Subtle gyroscope parallax on mobile devices that allow passive orientation events
+  let baseBeta: number | null = null;
+  let baseGamma: number | null = null;
+
+  window.addEventListener(
+    'deviceorientation',
+    (e) => {
+      if (!isMobile() || isDragging || e.beta === null || e.gamma === null) return;
+      if (baseBeta === null || baseGamma === null) {
+        baseBeta = e.beta;
+        baseGamma = e.gamma;
+        return;
+      }
+      const dGamma = Math.max(-20, Math.min(20, e.gamma - baseGamma));
+      const dBeta = Math.max(-20, Math.min(20, e.beta - baseBeta));
+      target.ry = (dGamma / 20) * 3.5;
+      target.rx = -(dBeta / 20) * 2.5;
+      target.x = -(dGamma / 20) * 12;
+      target.y = -(dBeta / 20) * 8;
+    },
+    { passive: true },
+  );
 }
 
-// Mobile touch swipe along Z-axis
+// Desktop hover ambient shift
+exhibits.forEach((el) => {
+  el.addEventListener('pointerenter', (e) => {
+    if (isMobile() || focusedId || e.pointerType === 'touch') return;
+    setAmbient(el.dataset.ambient);
+  });
+  el.addEventListener('pointerleave', (e) => {
+    if (isMobile() || focusedId || e.pointerType === 'touch') return;
+    setAmbient(exhibits[0]?.dataset.ambient);
+  });
+});
+
+// Mobile continuous touch swipe along Z-axis
 let touchStartX = 0;
 let touchStartY = 0;
-let isSwiping = false;
+let lastDelta = 0;
+let lastTime = 0;
+let velocity = 0;
+let swipeAxis: 'x' | 'y' | null = null;
 
 viewport?.addEventListener(
   'touchstart',
@@ -153,7 +262,13 @@ viewport?.addEventListener(
     if (!isMobile() || e.touches.length !== 1) return;
     touchStartX = e.touches[0].clientX;
     touchStartY = e.touches[0].clientY;
-    isSwiping = true;
+    lastDelta = 0;
+    lastTime = performance.now();
+    velocity = 0;
+    swipeAxis = null;
+    dragOffset = 0;
+    isDragging = true;
+    suppressNextClick = false;
   },
   { passive: true },
 );
@@ -161,52 +276,90 @@ viewport?.addEventListener(
 viewport?.addEventListener(
   'touchmove',
   (e) => {
-    if (!isMobile() || !isSwiping || e.touches.length !== 1) return;
+    if (!isMobile() || !isDragging || e.touches.length !== 1) return;
     const dx = e.touches[0].clientX - touchStartX;
     const dy = e.touches[0].clientY - touchStartY;
-    target.x = dx * 0.16;
-    target.ry = dx * 0.04;
-    target.z = dy * 0.35;
+
+    if (!swipeAxis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+      swipeAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      suppressNextClick = true;
+    }
+
+    if (!swipeAxis) return;
+
+    const primary = swipeAxis === 'x' ? dx : dy;
+    const span = swipeAxis === 'x' ? window.innerWidth * 0.65 : window.innerHeight * 0.42;
+    const now = performance.now();
+    const dt = Math.max(1, now - lastTime);
+    velocity = (primary - lastDelta) / dt;
+    lastDelta = primary;
+    lastTime = now;
+
+    dragOffset = Math.max(-1.2, Math.min(1.2, -primary / span));
+    renderMobileQueue();
   },
   { passive: true },
 );
 
 viewport?.addEventListener(
   'touchend',
-  (e) => {
-    if (!isMobile() || !isSwiping) return;
-    isSwiping = false;
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - touchStartX;
-    const dy = touch.clientY - touchStartY;
+  () => {
+    if (!isMobile() || !isDragging) return;
+    isDragging = false;
 
-    target.x = 0;
-    target.ry = 0;
-    target.z = 0;
+    mobilePos += dragOffset;
+    dragOffset = 0;
 
-    if (Math.abs(dx) > 38 || Math.abs(dy) > 38) {
-      const forward = Math.abs(dx) >= Math.abs(dy) ? dx < 0 : dy < 0;
-      const n = exhibits.length;
-      mobileActiveIdx = forward
-        ? (mobileActiveIdx + 1) % n
-        : (mobileActiveIdx - 1 + n) % n;
+    let step = 0;
+    if (Math.abs(velocity) > 0.35) {
+      step = velocity < 0 ? 1 : -1;
+    } else if (Math.abs(mobilePos - mobileTarget) > 0.22) {
+      step = mobilePos > mobileTarget ? 1 : -1;
+    }
+
+    if (step !== 0) {
+      mobileTarget += step;
       setCleanMode(false);
-      applyMobileQueue();
+      const activeIdx = mod(mobileTarget, exhibits.length);
+      setAmbient(exhibits[activeIdx]?.dataset.ambient);
+    }
+
+    if (reducedMotion) {
+      mobilePos = mobileTarget;
+      renderMobileQueue();
     }
   },
   { passive: true },
 );
 
+function goMobileStep(step: number) {
+  mobileTarget += step;
+  setCleanMode(false);
+  const activeIdx = mod(mobileTarget, exhibits.length);
+  setAmbient(exhibits[activeIdx]?.dataset.ambient);
+  if (reducedMotion) {
+    mobilePos = mobileTarget;
+    renderMobileQueue();
+  }
+}
+
 exhibits.forEach((el, idx) => {
   el.addEventListener('click', (e) => {
     e.stopPropagation();
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      return;
+    }
     if (isMobile()) {
-      if (idx === mobileActiveIdx) {
+      const n = exhibits.length;
+      const activeIdx = mod(mobileTarget, n);
+      if (idx === activeIdx) {
         setCleanMode(!isCleanMode);
+        if (reducedMotion) renderMobileQueue();
       } else {
-        mobileActiveIdx = idx;
-        setCleanMode(false);
-        applyMobileQueue();
+        let delta = mod(idx - activeIdx, n);
+        if (delta > n / 2) delta -= n;
+        goMobileStep(delta);
       }
       return;
     }
@@ -216,7 +369,10 @@ exhibits.forEach((el, idx) => {
 
 viewport?.addEventListener('click', (e) => {
   if (isMobile()) {
-    if (isCleanMode) setCleanMode(false);
+    if (isCleanMode) {
+      setCleanMode(false);
+      if (reducedMotion) renderMobileQueue();
+    }
     return;
   }
   if (focusedId && (e.target === viewport || e.target === world)) {
@@ -228,6 +384,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (isMobile() && isCleanMode) {
       setCleanMode(false);
+      if (reducedMotion) renderMobileQueue();
     } else if (focusedId) {
       setDesktopFocus(null);
     }
@@ -238,12 +395,7 @@ window.addEventListener('keydown', (e) => {
     const n = exhibits.length;
     if (!n) return;
     if (isMobile()) {
-      mobileActiveIdx =
-        e.key === 'ArrowRight'
-          ? (mobileActiveIdx + 1) % n
-          : (mobileActiveIdx - 1 + n) % n;
-      setCleanMode(false);
-      applyMobileQueue();
+      goMobileStep(e.key === 'ArrowRight' ? 1 : -1);
       return;
     }
     const ids = exhibits.map((el) => el.dataset.id ?? '');
@@ -257,9 +409,11 @@ window.addEventListener('keydown', (e) => {
   const num = Number(e.key);
   if (num >= 1 && num <= exhibits.length) {
     if (isMobile()) {
-      mobileActiveIdx = num - 1;
-      setCleanMode(false);
-      applyMobileQueue();
+      const n = exhibits.length;
+      const activeIdx = mod(mobileTarget, n);
+      let delta = mod(num - 1 - activeIdx, n);
+      if (delta > n / 2) delta -= n;
+      goMobileStep(delta);
       return;
     }
     const targetEl = exhibits[num - 1];
@@ -272,12 +426,19 @@ function syncLayoutMode() {
     focusedId = null;
     viewport?.setAttribute('data-has-focus', 'false');
     exhibits.forEach((el) => el.classList.remove('is-focused'));
-    applyMobileQueue();
+    const activeIdx = mod(mobileTarget, exhibits.length);
+    setAmbient(exhibits[activeIdx]?.dataset.ambient);
+    renderMobileQueue();
   } else {
     setCleanMode(false);
     exhibits.forEach((el) => {
       el.removeAttribute('data-active');
+      el.style.removeProperty('--m-vis');
+      el.style.removeProperty('--m-op');
+      el.style.removeProperty('--m-z-index');
     });
+    const activeEl = focusedId ? exhibits.find((el) => el.dataset.id === focusedId) : exhibits[0];
+    setAmbient(activeEl?.dataset.ambient);
   }
 }
 
