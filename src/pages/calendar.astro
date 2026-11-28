@@ -1,0 +1,70 @@
+---
+import '../styles/calendar.css';
+---
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="color-scheme" content="dark" />
+  <title>日历</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='22' fill='%23eef0f4'/></svg>" />
+</head>
+<body>
+  <div class="cal-ambient" aria-hidden="true"></div>
+
+  <main class="cal-stage">
+    <div class="cal-wrap" id="cal-wrap">
+      <div class="cal-clamp" aria-hidden="true">
+        <span class="rivet"></span>
+        <span class="rivet"></span>
+      </div>
+
+      <div class="cal-stack" id="cal-stack">
+        <!-- Underlying next-day sheet -->
+        <article class="cal-sheet page-under" id="page-under" aria-hidden="true">
+          <div class="sheet-perf"></div>
+          <div class="sheet-body">
+            <div class="sheet-head">
+              <span class="sheet-ym" data-field="ym"></span>
+              <span class="sheet-wd" data-field="wd"></span>
+            </div>
+            <div class="sheet-day" data-field="day"></div>
+            <div class="sheet-foot">
+              <span class="sheet-lunar" data-field="lunar"></span>
+              <span class="sheet-doy" data-field="doy"></span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Active tearable top sheet -->
+        <article class="cal-sheet page-top" id="page-top" tabindex="0" aria-label="手撕日历，向下拉动撕下今日">
+          <div class="sheet-perf"></div>
+          <div class="sheet-body">
+            <div class="sheet-head">
+              <span class="sheet-ym" data-field="ym"></span>
+              <span class="sheet-wd" data-field="wd"></span>
+            </div>
+            <div class="sheet-day" data-field="day"></div>
+            <div class="sheet-foot">
+              <span class="sheet-lunar" data-field="lunar"></span>
+              <span class="sheet-doy" data-field="doy"></span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <button type="button" class="today-btn" id="today-btn" aria-label="回到今天" title="回到今天 (R)" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+        <path d="M3 3v5h5" />
+      </svg>
+    </button>
+  </main>
+
+  <script>
+    import '../scripts/calendar.ts';
+  </script>
+</body>
+</html>
