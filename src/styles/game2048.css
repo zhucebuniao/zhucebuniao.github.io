@@ -152,6 +152,23 @@ a {
   background: rgba(255, 255, 255, 0.06);
 }
 
+.icon-btn[aria-pressed='true'] {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.icon-btn [data-auto-icon='pause'] {
+  display: none;
+}
+
+.icon-btn[aria-pressed='true'] [data-auto-icon='play'] {
+  display: none;
+}
+
+.icon-btn[aria-pressed='true'] [data-auto-icon='pause'] {
+  display: block;
+}
+
 .icon-btn:disabled {
   opacity: 0.28;
   cursor: default;

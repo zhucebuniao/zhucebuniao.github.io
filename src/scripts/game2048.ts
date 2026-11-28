@@ -16,6 +16,7 @@ type Direction = 'up' | 'down' | 'left' | 'right';
 
 const STORAGE_KEY = 'space_2048_state_v1';
 const SIZE = 4;
+const DIRS: Direction[] = ['up', 'left', 'down', 'right'];
 
 const AMBIENT_MAP: Record<number, string> = {
   2: '40, 52, 74',
@@ -31,11 +32,19 @@ const AMBIENT_MAP: Record<number, string> = {
   2048: '166, 112, 40',
 };
 
+const SNAKE_WEIGHTS = [
+  65536, 32768, 16384, 8192,
+  512, 1024, 2048, 4096,
+  256, 128, 64, 32,
+  2, 4, 8, 16,
+];
+
 const board3d = document.getElementById('board-3d');
 const tileLayer = document.getElementById('tile-layer');
 const ambientEl = document.getElementById('ambient');
 const scoreEl = document.getElementById('score-val');
 const bestEl = document.getElementById('best-val');
+const autoBtn = document.getElementById('auto-btn') as HTMLButtonElement | null;
 const undoBtn = document.getElementById('undo-btn') as HTMLButtonElement | null;
 const resetBtn = document.getElementById('reset-btn');
 const overlay = document.getElementById('overlay');
@@ -52,6 +61,9 @@ let keepPlaying = false;
 let over = false;
 let prevSnapshot: Snapshot | null = null;
 const domMap = new Map<number, HTMLElement>();
+
+let autoRunning = false;
+let autoTimer = 0;
 
 function cloneSnapshot(): Snapshot {
   return {
@@ -214,8 +226,8 @@ function tiltBoard(dir: Direction) {
   }, 140);
 }
 
-function move(dir: Direction) {
-  if ((won && !keepPlaying) || over) return;
+function move(dir: Direction, fromAuto = false): boolean {
+  if ((won && !keepPlaying) || over) return false;
 
   const snap = cloneSnapshot();
   const grid: Array<Array<Tile | null>> = Array.from({ length: SIZE }, () =>
@@ -275,7 +287,7 @@ function move(dir: Direction) {
     }
   }
 
-  if (!moved) return;
+  if (!moved) return false;
 
   prevSnapshot = snap;
   tiles = nextTiles;
@@ -285,14 +297,171 @@ function move(dir: Direction) {
   spawnTile();
   over = !canMove();
   tiltBoard(dir);
-  if (gained > 0 && 'vibrate' in navigator) {
+  if (!fromAuto && gained > 0 && 'vibrate' in navigator) {
     navigator.vibrate(8);
   }
   saveState();
   render();
+
+  if ((won && !keepPlaying) || over) {
+    setAuto(false);
+  }
+  return true;
+}
+
+/* ---------- Expectimax AI ---------- */
+function toNumericGrid(): number[] {
+  const g = new Array<number>(16).fill(0);
+  for (const t of tiles) {
+    g[t.row * 4 + t.col] = t.val;
+  }
+  return g;
+}
+
+function simulateMove(grid: number[], dir: Direction): { next: number[]; moved: boolean } {
+  const next = new Array<number>(16).fill(0);
+  let moved = false;
+
+  for (let line = 0; line < 4; line++) {
+    const vals: number[] = [];
+    const origIdx: number[] = [];
+    for (let step = 0; step < 4; step++) {
+      const r = dir === 'up' ? step : dir === 'down' ? 3 - step : line;
+      const c = dir === 'left' ? step : dir === 'right' ? 3 - step : line;
+      const idx = r * 4 + c;
+      if (grid[idx] !== 0) {
+        vals.push(grid[idx]);
+        origIdx.push(idx);
+      }
+    }
+
+    let write = 0;
+    for (let i = 0; i < vals.length; i++) {
+      const destR = dir === 'up' ? write : dir === 'down' ? 3 - write : line;
+      const destC = dir === 'left' ? write : dir === 'right' ? 3 - write : line;
+      const destIdx = destR * 4 + destC;
+
+      if (i + 1 < vals.length && vals[i] === vals[i + 1]) {
+        next[destIdx] = vals[i] * 2;
+        moved = true;
+        i++;
+      } else {
+        next[destIdx] = vals[i];
+        if (origIdx[i] !== destIdx) moved = true;
+      }
+      write++;
+    }
+  }
+  return { next, moved };
+}
+
+function evaluateGrid(grid: number[]): number {
+  let scoreAcc = 0;
+  let emptyCount = 0;
+  let mergeBonus = 0;
+
+  for (let i = 0; i < 16; i++) {
+    const v = grid[i];
+    if (v === 0) {
+      emptyCount++;
+    } else {
+      scoreAcc += v * SNAKE_WEIGHTS[i];
+      const r = i >> 2;
+      const c = i & 3;
+      if (c < 3 && grid[i + 1] === v) mergeBonus += v * 24;
+      if (r < 3 && grid[i + 4] === v) mergeBonus += v * 24;
+    }
+  }
+
+  return scoreAcc + emptyCount * 2400 + mergeBonus;
+}
+
+function expectimax(grid: number[], depth: number, playerTurn: boolean): number {
+  if (depth === 0) return evaluateGrid(grid);
+
+  if (playerTurn) {
+    let bestVal = -Infinity;
+    for (const d of DIRS) {
+      const { next, moved } = simulateMove(grid, d);
+      if (!moved) continue;
+      const val = expectimax(next, depth - 1, false);
+      if (val > bestVal) bestVal = val;
+    }
+    return bestVal === -Infinity ? -1e9 : bestVal;
+  }
+
+  const empties: number[] = [];
+  for (let i = 0; i < 16; i++) {
+    if (grid[i] === 0) empties.push(i);
+  }
+  if (empties.length === 0) return evaluateGrid(grid);
+
+  // Sample up to 4 empty cells to keep frame latency minimal on mobile
+  const step = empties.length > 4 ? Math.ceil(empties.length / 4) : 1;
+  let total = 0;
+  let count = 0;
+  for (let i = 0; i < empties.length; i += step) {
+    const idx = empties[i];
+    grid[idx] = 2;
+    const v2 = expectimax(grid, depth - 1, true);
+    grid[idx] = 4;
+    const v4 = expectimax(grid, depth - 1, true);
+    grid[idx] = 0;
+    total += 0.9 * v2 + 0.1 * v4;
+    count++;
+  }
+  return total / count;
+}
+
+function chooseBestMove(): Direction | null {
+  const grid = toNumericGrid();
+  let bestDir: Direction | null = null;
+  let bestScore = -Infinity;
+
+  for (const d of DIRS) {
+    const { next, moved } = simulateMove(grid, d);
+    if (!moved) continue;
+    const val = expectimax(next, 2, false);
+    if (val > bestScore) {
+      bestScore = val;
+      bestDir = d;
+    }
+  }
+  return bestDir;
+}
+
+function stepAuto() {
+  if (!autoRunning) return;
+  if ((won && !keepPlaying) || over) {
+    setAuto(false);
+    return;
+  }
+  const dir = chooseBestMove();
+  if (!dir || !move(dir, true)) {
+    setAuto(false);
+    return;
+  }
+  autoTimer = window.setTimeout(stepAuto, 155);
+}
+
+function setAuto(running: boolean) {
+  if (running && ((won && !keepPlaying) || over)) return;
+  autoRunning = running;
+  if (autoBtn) {
+    autoBtn.setAttribute('aria-pressed', String(running));
+    autoBtn.setAttribute('aria-label', running ? '暂停自动游玩' : '自动游玩');
+  }
+  if (autoTimer) {
+    window.clearTimeout(autoTimer);
+    autoTimer = 0;
+  }
+  if (running) {
+    autoTimer = window.setTimeout(stepAuto, 80);
+  }
 }
 
 function undo() {
+  setAuto(false);
   if (!prevSnapshot) return;
   tiles = prevSnapshot.tiles.map((t) => ({
     id: nextId++,
@@ -308,6 +477,7 @@ function undo() {
 }
 
 function reset() {
+  setAuto(false);
   tiles = [];
   score = 0;
   won = false;
@@ -346,6 +516,7 @@ window.addEventListener(
     const dx = t.clientX - startX;
     const dy = t.clientY - startY;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    setAuto(false);
     if (Math.abs(dx) >= Math.abs(dy)) {
       move(dx > 0 ? 'right' : 'left');
     } else {
@@ -357,6 +528,11 @@ window.addEventListener(
 
 // Controls: Keyboard
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    setAuto(!autoRunning);
+    return;
+  }
   const map: Record<string, Direction> = {
     ArrowUp: 'up',
     ArrowDown: 'down',
@@ -370,6 +546,7 @@ window.addEventListener('keydown', (e) => {
   const dir = map[e.key] ?? map[e.key.toLowerCase()];
   if (dir) {
     e.preventDefault();
+    setAuto(false);
     move(dir);
     return;
   }
@@ -377,6 +554,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'r') reset();
 });
 
+autoBtn?.addEventListener('click', () => setAuto(!autoRunning));
 undoBtn?.addEventListener('click', undo);
 resetBtn?.addEventListener('click', reset);
 
