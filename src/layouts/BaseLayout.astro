@@ -1,5 +1,5 @@
 ---
-import '../styles/space.css';
+import '../styles/cube.css';
 
 interface Props {
   title?: string;
@@ -8,14 +8,14 @@ interface Props {
 
 const {
   title = '梦与远方',
-  description = '私人深空陈列室',
+  description = '深空三阶魔方',
 } = Astro.props;
 ---
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="color-scheme" content="dark" />
   <title>{title}</title>
   <meta name="description" content={description} />
