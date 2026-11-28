@@ -7,8 +7,8 @@ import '../styles/calendar.css';
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="color-scheme" content="dark" />
-  <title>日历</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='22' fill='%23eef0f4'/></svg>" />
+  <title>老黄历</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='22' fill='%23b32420'/></svg>" />
 </head>
 <body>
   <div class="cal-ambient" aria-hidden="true"></div>
@@ -21,34 +21,72 @@ import '../styles/calendar.css';
       </div>
 
       <div class="cal-stack" id="cal-stack">
-        <!-- Underlying next-day sheet -->
+        <!-- Underlying next-day almanac sheet -->
         <article class="cal-sheet page-under" id="page-under" aria-hidden="true">
           <div class="sheet-perf"></div>
-          <div class="sheet-body">
-            <div class="sheet-head">
-              <span class="sheet-ym" data-field="ym"></span>
-              <span class="sheet-wd" data-field="wd"></span>
-            </div>
-            <div class="sheet-day" data-field="day"></div>
-            <div class="sheet-foot">
-              <span class="sheet-lunar" data-field="lunar"></span>
-              <span class="sheet-doy" data-field="doy"></span>
+          <div class="almanac-frame">
+            <div class="almanac-inner">
+              <div class="alm-head">
+                <span class="alm-gz-year" data-field="gzYear"></span>
+                <span class="alm-ym" data-field="ym"></span>
+                <span class="alm-wd" data-field="wd"></span>
+              </div>
+              <div class="alm-mid">
+                <div class="alm-side alm-left">
+                  <span data-field="lunar"></span>
+                </div>
+                <div class="alm-center">
+                  <span class="alm-day" data-field="day"></span>
+                </div>
+                <div class="alm-side alm-right">
+                  <span data-field="gzDay"></span>
+                </div>
+              </div>
+              <div class="alm-foot">
+                <div class="alm-row">
+                  <span class="alm-badge yi">宜</span>
+                  <span class="alm-items" data-field="yi"></span>
+                </div>
+                <div class="alm-row">
+                  <span class="alm-badge ji">忌</span>
+                  <span class="alm-items" data-field="ji"></span>
+                </div>
+              </div>
             </div>
           </div>
         </article>
 
-        <!-- Active tearable top sheet -->
-        <article class="cal-sheet page-top" id="page-top" tabindex="0" aria-label="手撕日历，向下拉动撕下今日">
+        <!-- Active tearable top almanac sheet -->
+        <article class="cal-sheet page-top" id="page-top" tabindex="0" aria-label="老黄历，向下拉动撕下今日">
           <div class="sheet-perf"></div>
-          <div class="sheet-body">
-            <div class="sheet-head">
-              <span class="sheet-ym" data-field="ym"></span>
-              <span class="sheet-wd" data-field="wd"></span>
-            </div>
-            <div class="sheet-day" data-field="day"></div>
-            <div class="sheet-foot">
-              <span class="sheet-lunar" data-field="lunar"></span>
-              <span class="sheet-doy" data-field="doy"></span>
+          <div class="almanac-frame">
+            <div class="almanac-inner">
+              <div class="alm-head">
+                <span class="alm-gz-year" data-field="gzYear"></span>
+                <span class="alm-ym" data-field="ym"></span>
+                <span class="alm-wd" data-field="wd"></span>
+              </div>
+              <div class="alm-mid">
+                <div class="alm-side alm-left">
+                  <span data-field="lunar"></span>
+                </div>
+                <div class="alm-center">
+                  <span class="alm-day" data-field="day"></span>
+                </div>
+                <div class="alm-side alm-right">
+                  <span data-field="gzDay"></span>
+                </div>
+              </div>
+              <div class="alm-foot">
+                <div class="alm-row">
+                  <span class="alm-badge yi">宜</span>
+                  <span class="alm-items" data-field="yi"></span>
+                </div>
+                <div class="alm-row">
+                  <span class="alm-badge ji">忌</span>
+                  <span class="alm-items" data-field="ji"></span>
+                </div>
+              </div>
             </div>
           </div>
         </article>

@@ -1,5 +1,12 @@
 const STORAGE_KEY = 'space_calendar_offset_v1';
 
+const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+const BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+const ZODIAC: Record<string, string> = {
+  子: '鼠', 丑: '牛', 寅: '虎', 卯: '兔', 辰: '龙', 巳: '蛇',
+  午: '马', 未: '羊', 申: '猴', 酉: '鸡', 戌: '狗', 亥: '猪',
+};
+
 const LUNAR_MONTHS = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月'];
 const LUNAR_DAYS = [
   '初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
@@ -7,6 +14,12 @@ const LUNAR_DAYS = [
   '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十',
 ];
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+const ALMANAC_THINGS = [
+  '出行', '沐浴', '会友', '扫舍', '裁衣', '纳财',
+  '安床', '祈福', '读书', '移徙', '栽种', '开市',
+  '修造', '动土', '远行', '理发', '入宅', '作灶',
+];
 
 const stackEl = document.getElementById('cal-stack');
 const pageTop = document.getElementById('page-top');
@@ -107,7 +120,6 @@ function playPaperTear() {
     if (!noiseBuffer) return;
     const now = ac.currentTime;
 
-    // Crisp sweeping perforation rip
     const src = ac.createBufferSource();
     src.buffer = noiseBuffer;
     const filter = ac.createBiquadFilter();
@@ -128,7 +140,6 @@ function playPaperTear() {
     src.start(now);
     src.stop(now + 0.28);
 
-    // Subtle paper snap transient
     const thump = ac.createOscillator();
     const tGain = ac.createGain();
     thump.type = 'triangle';
@@ -143,7 +154,7 @@ function playPaperTear() {
   });
 }
 
-/* ---------- Date & Lunar Helpers ---------- */
+/* ---------- Almanac Date, Lunar & Sexagenary Helpers ---------- */
 function getDateForOffset(offsetDays: number): Date {
   const d = new Date();
   d.setHours(12, 0, 0, 0);
@@ -151,14 +162,30 @@ function getDateForOffset(offsetDays: number): Date {
   return d;
 }
 
-function formatLunar(date: Date): string {
+function getSexagenaryDay(date: Date): string {
+  // 2000-01-01 is 戊午 (index 54 in 60-cycle)
+  const utcCur = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const utcRef = Date.UTC(2000, 0, 1);
+  const diffDays = Math.round((utcCur - utcRef) / 86400000);
+  const idx = (((54 + diffDays) % 60) + 60) % 60;
+  return `${STEMS[idx % 10]}${BRANCHES[idx % 12]}日`;
+}
+
+function getLunarInfo(date: Date): { gzYear: string; lunarText: string } {
   try {
     const parts = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', {
+      year: 'numeric',
       month: 'long',
       day: 'numeric',
     }).formatToParts(date);
+
+    const rawYear = parts.find((p) => p.type === 'yearName')?.value ?? '';
     const rawM = parts.find((p) => p.type === 'month')?.value ?? '';
     const rawD = parts.find((p) => p.type === 'day')?.value ?? '';
+
+    const branch = rawYear.slice(-1);
+    const zodiac = ZODIAC[branch] ?? '';
+    const gzYear = rawYear ? `${rawYear}${zodiac}年` : `${date.getFullYear()}年`;
 
     let monthStr = rawM;
     const mNum = parseInt(rawM, 10);
@@ -174,43 +201,55 @@ function formatLunar(date: Date): string {
       dayStr = LUNAR_DAYS[dNum - 1];
     }
 
-    return `农历 ${monthStr}${dayStr}`;
+    return { gzYear, lunarText: `农历${monthStr}${dayStr}` };
   } catch {
-    return '';
+    return { gzYear: `${date.getFullYear()}年`, lunarText: '' };
   }
 }
 
-function getDayOfYear(date: Date): { current: number; total: number } {
-  const start = new Date(date.getFullYear(), 0, 0);
-  const end = new Date(date.getFullYear() + 1, 0, 0);
-  const oneDay = 86400000;
+function getYiJi(date: Date): { yi: string; ji: string } {
+  const seedBase = date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  let h = (seedBase ^ 0x9e3779b9) >>> 0;
+  const pool = [...ALMANAC_THINGS];
+  for (let i = pool.length - 1; i > 0; i--) {
+    h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+    const j = h % (i + 1);
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
   return {
-    current: Math.round((date.getTime() - start.getTime()) / oneDay),
-    total: Math.round((end.getTime() - start.getTime()) / oneDay),
+    yi: pool.slice(0, 4).join(' '),
+    ji: pool.slice(4, 7).join(' '),
   };
 }
 
 function fillSheet(el: HTMLElement | null, date: Date) {
   if (!el) return;
   const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const m = date.getMonth() + 1;
   const d = String(date.getDate()).padStart(2, '0');
   const wd = date.getDay();
   const isWeekend = wd === 0 || wd === 6;
-  const doy = getDayOfYear(date);
+  const { gzYear, lunarText } = getLunarInfo(date);
+  const { yi, ji } = getYiJi(date);
 
   el.dataset.weekend = String(isWeekend);
+  const gzYearEl = el.querySelector('[data-field="gzYear"]');
   const ymEl = el.querySelector('[data-field="ym"]');
   const wdEl = el.querySelector('[data-field="wd"]');
   const dayEl = el.querySelector('[data-field="day"]');
   const lunarEl = el.querySelector('[data-field="lunar"]');
-  const doyEl = el.querySelector('[data-field="doy"]');
+  const gzDayEl = el.querySelector('[data-field="gzDay"]');
+  const yiEl = el.querySelector('[data-field="yi"]');
+  const jiEl = el.querySelector('[data-field="ji"]');
 
-  if (ymEl) ymEl.textContent = `${y} · ${m}`;
+  if (gzYearEl) gzYearEl.textContent = gzYear;
+  if (ymEl) ymEl.textContent = `${y}年${m}月`;
   if (wdEl) wdEl.textContent = WEEKDAYS[wd];
   if (dayEl) dayEl.textContent = d;
-  if (lunarEl) lunarEl.textContent = formatLunar(date);
-  if (doyEl) doyEl.textContent = `${String(doy.current).padStart(3, '0')} / ${doy.total}`;
+  if (lunarEl) lunarEl.textContent = lunarText;
+  if (gzDayEl) gzDayEl.textContent = getSexagenaryDay(date);
+  if (yiEl) yiEl.textContent = yi;
+  if (jiEl) jiEl.textContent = ji;
 }
 
 /* ---------- State & Physics ---------- */
@@ -264,7 +303,7 @@ function spawnFallingSheet(startX: number, startY: number, startRz: number, star
     const f = dt / 16;
     elapsed += dt;
 
-    velY += 0.95 * f; // gravity
+    velY += 0.95 * f;
     velX *= 0.985;
     x += velX * f;
     y += velY * f;
@@ -349,7 +388,6 @@ if (pageTop) {
     lastY = e.clientY;
     lastTime = now;
 
-    // Nonlinear paper tension before tearing
     curY = rawDy * 0.72;
     curX = rawDx * 0.42;
     curRz = Math.max(-14, Math.min(14, rawDx * 0.045));
