@@ -57,11 +57,13 @@ const FACE_DEFS: Array<{
   { key: 'nz', normal: { x: 0, y: 0, z: -1 }, u: { x: -1, y: 0, z: 0 }, v: { x: 0, y: 1, z: 0 } },
 ];
 
-/* ---------- Procedural Web Audio Synthesizer ---------- */
+/* ---------- Mobile-Ready Web Audio Synthesizer ---------- */
 let audioCtx: AudioContext | null = null;
+let masterNode: AudioNode | null = null;
 let noiseBuffer: AudioBuffer | null = null;
+let audioUnlocked = false;
 
-function ensureAudio(): AudioContext | null {
+function initAudioContext(): AudioContext | null {
   try {
     if (!audioCtx) {
       const Ctor =
@@ -69,109 +71,165 @@ function ensureAudio(): AudioContext | null {
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return null;
       audioCtx = new Ctor();
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.ratio.value = 4;
+      comp.connect(audioCtx.destination);
+      masterNode = comp;
     }
-    if (audioCtx.state === 'suspended') {
-      void audioCtx.resume().catch(() => {});
-    }
-    if (!noiseBuffer && audioCtx.state === 'running') {
-      const len = Math.floor(audioCtx.sampleRate * 0.12);
+    if (!noiseBuffer) {
+      const len = Math.floor(audioCtx.sampleRate * 0.25);
       noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     }
-    return audioCtx.state === 'running' ? audioCtx : null;
+    return audioCtx;
   } catch {
     return null;
   }
 }
 
-function playTick(isSolving: boolean) {
-  const ac = ensureAudio();
+function unlockAudio() {
+  const ac = initAudioContext();
   if (!ac) return;
-  const now = ac.currentTime;
-
-  // Crisp mechanical click
-  const osc = ac.createOscillator();
-  const gain = ac.createGain();
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(isSolving ? 220 : 280, now);
-  osc.frequency.exponentialRampToValueAtTime(75, now + 0.038);
-  gain.gain.setValueAtTime(isSolving ? 0.11 : 0.08, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-  osc.connect(gain);
-  gain.connect(ac.destination);
-  osc.start(now);
-  osc.stop(now + 0.05);
-
-  if (noiseBuffer) {
-    const src = ac.createBufferSource();
-    src.buffer = noiseBuffer;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = isSolving ? 1400 : 1900;
-    filter.Q.value = 2.4;
-    const nGain = ac.createGain();
-    nGain.gain.setValueAtTime(0.045, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
-    src.connect(filter);
-    filter.connect(nGain);
-    nGain.connect(ac.destination);
-    src.start(now);
-    src.stop(now + 0.03);
+  if (ac.state === 'suspended') {
+    void ac.resume().catch(() => {});
+  }
+  if (!audioUnlocked) {
+    try {
+      const silent = ac.createBuffer(1, 1, 22050);
+      const src = ac.createBufferSource();
+      src.buffer = silent;
+      src.connect(ac.destination);
+      src.start(0);
+      audioUnlocked = true;
+    } catch {
+      // Ignore unlock failure
+    }
   }
 }
 
+function withAudio(fn: (ac: AudioContext, dest: AudioNode) => void) {
+  const ac = initAudioContext();
+  if (!ac || !masterNode) return;
+  if (ac.state === 'running') {
+    fn(ac, masterNode);
+  } else if (ac.state === 'suspended') {
+    void ac
+      .resume()
+      .then(() => {
+        if (ac.state === 'running' && masterNode) {
+          fn(ac, masterNode);
+        }
+      })
+      .catch(() => {});
+  }
+}
+
+function playTick(isSolving: boolean) {
+  withAudio((ac, dest) => {
+    const now = ac.currentTime;
+
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(isSolving ? 320 : 380, now);
+    osc.frequency.exponentialRampToValueAtTime(115, now + 0.045);
+    gain.gain.setValueAtTime(isSolving ? 0.22 : 0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.06);
+
+    if (noiseBuffer) {
+      const src = ac.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = ac.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = isSolving ? 1600 : 2200;
+      filter.Q.value = 1.8;
+      const nGain = ac.createGain();
+      nGain.gain.setValueAtTime(0.12, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+      src.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(dest);
+      src.start(now);
+      src.stop(now + 0.036);
+    }
+  });
+}
+
 function playCharge() {
-  const ac = ensureAudio();
-  if (!ac) return;
-  const now = ac.currentTime;
-  const osc = ac.createOscillator();
-  const gain = ac.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(62, now);
-  osc.frequency.exponentialRampToValueAtTime(132, now + 0.24);
-  gain.gain.setValueAtTime(0.001, now);
-  gain.gain.linearRampToValueAtTime(0.09, now + 0.18);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-  osc.connect(gain);
-  gain.connect(ac.destination);
-  osc.start(now);
-  osc.stop(now + 0.27);
+  withAudio((ac, dest) => {
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.2);
+    gain.gain.setValueAtTime(0.005, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.16);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.23);
+  });
 }
 
 function playShatter() {
-  const ac = ensureAudio();
-  if (!ac) return;
-  const now = ac.currentTime;
+  withAudio((ac, dest) => {
+    const now = ac.currentTime;
 
-  // Deep-space sub-bass impact
-  const sub = ac.createOscillator();
-  const subGain = ac.createGain();
-  sub.type = 'sine';
-  sub.frequency.setValueAtTime(125, now);
-  sub.frequency.exponentialRampToValueAtTime(26, now + 0.55);
-  subGain.gain.setValueAtTime(0.24, now);
-  subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
-  sub.connect(subGain);
-  subGain.connect(ac.destination);
-  sub.start(now);
-  sub.stop(now + 0.6);
+    // Punchy mid-low impact audible on phone speakers
+    const punch = ac.createOscillator();
+    const punchGain = ac.createGain();
+    punch.type = 'sine';
+    punch.frequency.setValueAtTime(220, now);
+    punch.frequency.exponentialRampToValueAtTime(64, now + 0.42);
+    punchGain.gain.setValueAtTime(0.42, now);
+    punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    punch.connect(punchGain);
+    punchGain.connect(dest);
+    punch.start(now);
+    punch.stop(now + 0.48);
 
-  // Scattered crystalline fragment pings
-  const freqs = [660, 880, 1180, 1480, 1860];
-  freqs.forEach((f, idx) => {
-    const delay = idx * 0.038;
-    const osc = ac.createOscillator();
-    const g = ac.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(f, now + delay);
-    osc.frequency.exponentialRampToValueAtTime(f * 0.78, now + delay + 0.18);
-    g.gain.setValueAtTime(0.038, now + delay);
-    g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.22);
-    osc.connect(g);
-    g.connect(ac.destination);
-    osc.start(now + delay);
-    osc.stop(now + delay + 0.24);
+    // Crisp transient noise burst
+    if (noiseBuffer) {
+      const src = ac.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = ac.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1100;
+      filter.Q.value = 1.0;
+      const nGain = ac.createGain();
+      nGain.gain.setValueAtTime(0.28, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      src.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(dest);
+      src.start(now);
+      src.stop(now + 0.24);
+    }
+
+    // Scattered crystalline fragment pings
+    const freqs = [820, 1140, 1480, 1880, 2360];
+    freqs.forEach((f, idx) => {
+      const delay = idx * 0.036;
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.76, now + delay + 0.2);
+      g.gain.setValueAtTime(0.09, now + delay);
+      g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.24);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.26);
+    });
   });
 }
 
@@ -312,10 +370,10 @@ const nextUrl = canvas?.dataset.nextUrl || '/2048/';
 if (canvas && ctx) {
   const cubies = buildCubies();
 
-  type Phase = 'INTRO_PAUSE' | 'SCRAMBLING' | 'THINK_PAUSE' | 'SOLVING' | 'MOVE_GAP' | 'CHARGE' | 'SHATTER';
-  let phase: Phase = 'INTRO_PAUSE';
+  type Phase = 'INTRO_PAUSE' | 'SCRAMBLING' | 'THINK_PAUSE' | 'SOLVING' | 'MOVE_GAP' | 'READY' | 'CHARGE' | 'SHATTER';
+  let phase: Phase = reducedMotion ? 'READY' : 'INTRO_PAUSE';
   let nextPhaseAfterGap: Phase = 'SCRAMBLING';
-  let phaseTimer = 450;
+  let phaseTimer = 400;
   let scrambleMoves: Move[] = [];
   let solveMoves: Move[] = [];
   let activeMove: Move | null = null;
@@ -338,6 +396,7 @@ if (canvas && ctx) {
   let isDragging = false;
   let lastPtrX = 0;
   let lastPtrY = 0;
+  let dragDist = 0;
 
   // Dual lighting
   const lightMain = normalize({ x: -0.48, y: -0.72, z: 0.65 });
@@ -359,19 +418,20 @@ if (canvas && ctx) {
   resize();
   window.addEventListener('resize', resize);
 
-  // Unlock Web Audio on first user interaction
-  const unlock = () => {
-    ensureAudio();
-  };
-  window.addEventListener('pointerdown', unlock, { passive: true });
-  window.addEventListener('touchstart', unlock, { passive: true });
-  window.addEventListener('keydown', unlock, { passive: true });
+  // Unlock Web Audio reliably on iOS/Android
+  window.addEventListener('touchstart', unlockAudio, { passive: true });
+  window.addEventListener('touchend', unlockAudio, { passive: true });
+  window.addEventListener('pointerdown', unlockAudio, { passive: true });
+  window.addEventListener('click', unlockAudio, { passive: true });
+  window.addEventListener('keydown', unlockAudio, { passive: true });
 
   canvas.addEventListener('pointerdown', (e) => {
+    unlockAudio();
     canvas.setPointerCapture(e.pointerId);
     isDragging = true;
     lastPtrX = e.clientX;
     lastPtrY = e.clientY;
+    dragDist = 0;
     velRx = 0;
     velRy = 0;
   });
@@ -380,6 +440,7 @@ if (canvas && ctx) {
     if (!isDragging) return;
     const dx = e.clientX - lastPtrX;
     const dy = e.clientY - lastPtrY;
+    dragDist += Math.hypot(dx, dy);
     lastPtrX = e.clientX;
     lastPtrY = e.clientY;
     const sensitivity = 0.0065;
@@ -389,11 +450,26 @@ if (canvas && ctx) {
     viewRx += velRx;
   });
 
-  const endDrag = () => {
+  function triggerOpen() {
+    if (reducedMotion) {
+      window.location.href = nextUrl;
+      return;
+    }
+    if (phase !== 'READY') return;
+    phase = 'CHARGE';
+    phaseTimer = 220;
+    playCharge();
+  }
+
+  canvas.addEventListener('pointerup', () => {
+    if (isDragging && dragDist < 10) {
+      triggerOpen();
+    }
     isDragging = false;
-  };
-  canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', endDrag);
+  });
+  canvas.addEventListener('pointercancel', () => {
+    isDragging = false;
+  });
 
   function applyRecoil(move: Move, strength: number) {
     if (move.axis === 'x') recoilVelRx += move.dir * strength;
@@ -441,7 +517,7 @@ if (canvas && ctx) {
   function startNextScrambleMove() {
     if (scrambleMoves.length === 0) {
       phase = 'THINK_PAUSE';
-      phaseTimer = 380;
+      phaseTimer = 320;
       activeMove = null;
       return;
     }
@@ -454,16 +530,14 @@ if (canvas && ctx) {
 
   function startNextSolveMove() {
     if (solveMoves.length === 0) {
-      phase = 'CHARGE';
-      phaseTimer = 260;
+      phase = 'READY';
       activeMove = null;
-      playCharge();
       return;
     }
     activeMove = solveMoves.shift()!;
     moveElapsed = 0;
     const rem = solveMoves.length;
-    moveDuration = rem === 0 ? 310 : rem === 1 ? 260 : 210;
+    moveDuration = rem === 0 ? 300 : rem === 1 ? 250 : 205;
     applyRecoil(activeMove, 0.0032);
     playTick(true);
   }
@@ -487,7 +561,6 @@ if (canvas && ctx) {
         viewRx += Math.cos(floatTime * 0.45) * dt * 0.00004;
       }
 
-      // Damped spring for angular recoil
       const springK = 0.008;
       const damping = 0.86;
       recoilVelRx = (recoilVelRx - recoilRx * springK * (dt / 16)) * damping;
@@ -555,7 +628,9 @@ if (canvas && ctx) {
     ctx!.clearRect(0, 0, width, height);
 
     const minDim = Math.min(width, height);
-    const cubeScale = minDim * 0.145;
+    const readyBreath =
+      phase === 'READY' && !reducedMotion ? 1 + Math.sin(floatTime * 1.8) * 0.012 : 1;
+    const cubeScale = minDim * 0.145 * readyBreath;
     const fov = cubeScale * 8.2;
     const camDist = cubeScale * 7.8;
 
@@ -563,7 +638,7 @@ if (canvas && ctx) {
     let tremorY = 0;
     let chargeGap = 1;
     if (phase === 'CHARGE') {
-      const cp = 1 - Math.max(0, phaseTimer) / 260;
+      const cp = 1 - Math.max(0, phaseTimer) / 220;
       tremorX = (Math.random() - 0.5) * 4.5 * cp;
       tremorY = (Math.random() - 0.5) * 4.5 * cp;
       chargeGap = 1 + cp * 0.08;
@@ -572,7 +647,6 @@ if (canvas && ctx) {
     const cx = width * 0.5 + tremorX;
     const cy = height * 0.5 + (reducedMotion ? 0 : Math.sin(floatTime * 0.85) * 6) + tremorY;
 
-    // Subtle deep-space core glow
     const ambientRadius = minDim * 0.44;
     const shatterFade =
       phase === 'SHATTER' ? Math.max(0, 1 - shatterElapsed / SHATTER_DURATION) : 1;
@@ -642,7 +716,6 @@ if (canvas && ctx) {
           z: (finalPos.z + n.z * bodyHalf) * cubeScale,
         };
 
-        // Skip faces behind camera during shatter
         if (camDist - faceCenter.z < 50) continue;
 
         const toCam = {
