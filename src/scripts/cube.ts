@@ -17,6 +17,9 @@ interface Cubie {
   pos: [number, number, number];
   mat: Mat3;
   stickers: Partial<Record<'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz', [number, number, number]>>;
+  shatterVel?: Vec3;
+  shatterAxis?: Vec3;
+  shatterSpin?: number;
 }
 
 interface RenderFace {
@@ -26,6 +29,7 @@ interface RenderFace {
   shade: number;
   spec: number;
   depth: number;
+  alpha: number;
 }
 
 const COLORS: Record<'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz', [number, number, number]> = {
@@ -53,12 +57,143 @@ const FACE_DEFS: Array<{
   { key: 'nz', normal: { x: 0, y: 0, z: -1 }, u: { x: -1, y: 0, z: 0 }, v: { x: 0, y: 1, z: 0 } },
 ];
 
+/* ---------- Procedural Web Audio Synthesizer ---------- */
+let audioCtx: AudioContext | null = null;
+let noiseBuffer: AudioBuffer | null = null;
+
+function ensureAudio(): AudioContext | null {
+  try {
+    if (!audioCtx) {
+      const Ctor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return null;
+      audioCtx = new Ctor();
+    }
+    if (audioCtx.state === 'suspended') {
+      void audioCtx.resume().catch(() => {});
+    }
+    if (!noiseBuffer && audioCtx.state === 'running') {
+      const len = Math.floor(audioCtx.sampleRate * 0.12);
+      noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    return audioCtx.state === 'running' ? audioCtx : null;
+  } catch {
+    return null;
+  }
+}
+
+function playTick(isSolving: boolean) {
+  const ac = ensureAudio();
+  if (!ac) return;
+  const now = ac.currentTime;
+
+  // Crisp mechanical click
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(isSolving ? 220 : 280, now);
+  osc.frequency.exponentialRampToValueAtTime(75, now + 0.038);
+  gain.gain.setValueAtTime(isSolving ? 0.11 : 0.08, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+  osc.connect(gain);
+  gain.connect(ac.destination);
+  osc.start(now);
+  osc.stop(now + 0.05);
+
+  if (noiseBuffer) {
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuffer;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = isSolving ? 1400 : 1900;
+    filter.Q.value = 2.4;
+    const nGain = ac.createGain();
+    nGain.gain.setValueAtTime(0.045, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+    src.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ac.destination);
+    src.start(now);
+    src.stop(now + 0.03);
+  }
+}
+
+function playCharge() {
+  const ac = ensureAudio();
+  if (!ac) return;
+  const now = ac.currentTime;
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(62, now);
+  osc.frequency.exponentialRampToValueAtTime(132, now + 0.24);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.09, now + 0.18);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+  osc.connect(gain);
+  gain.connect(ac.destination);
+  osc.start(now);
+  osc.stop(now + 0.27);
+}
+
+function playShatter() {
+  const ac = ensureAudio();
+  if (!ac) return;
+  const now = ac.currentTime;
+
+  // Deep-space sub-bass impact
+  const sub = ac.createOscillator();
+  const subGain = ac.createGain();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(125, now);
+  sub.frequency.exponentialRampToValueAtTime(26, now + 0.55);
+  subGain.gain.setValueAtTime(0.24, now);
+  subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+  sub.connect(subGain);
+  subGain.connect(ac.destination);
+  sub.start(now);
+  sub.stop(now + 0.6);
+
+  // Scattered crystalline fragment pings
+  const freqs = [660, 880, 1180, 1480, 1860];
+  freqs.forEach((f, idx) => {
+    const delay = idx * 0.038;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f, now + delay);
+    osc.frequency.exponentialRampToValueAtTime(f * 0.78, now + delay + 0.18);
+    g.gain.setValueAtTime(0.038, now + delay);
+    g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.22);
+    osc.connect(g);
+    g.connect(ac.destination);
+    osc.start(now + delay);
+    osc.stop(now + delay + 0.24);
+  });
+}
+
+/* ---------- 3D Math Helpers ---------- */
 function rotMat(axis: Axis, angle: number): Mat3 {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   if (axis === 'x') return [1, 0, 0, 0, c, -s, 0, s, c];
   if (axis === 'y') return [c, 0, s, 0, 1, 0, -s, 0, c];
   return [c, -s, 0, s, c, 0, 0, 0, 1];
+}
+
+function rotAxisAngle(axis: Vec3, angle: number): Mat3 {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const t = 1 - c;
+  const { x, y, z } = axis;
+  return [
+    t * x * x + c,     t * x * y - s * z, t * x * z + s * y,
+    t * x * y + s * z, t * y * y + c,     t * y * z - s * x,
+    t * x * z - s * y, t * y * z + s * x, t * z * z + c,
+  ];
 }
 
 function mulMat(a: Mat3, b: Mat3): Mat3 {
@@ -134,12 +269,10 @@ function generateScramble(length: number): Move[] {
   return moves;
 }
 
-/** Crisp ease-in-out for scrambling */
 function easeScramble(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
-/** Magnetic detent easing: ~2.8deg overshoot then damped settle */
 function easeMagneticOvershoot(t: number): number {
   if (t >= 1) return 1;
   const c1 = 1.18;
@@ -174,22 +307,24 @@ function drawRoundedQuad(
 const canvas = document.getElementById('cube-canvas') as HTMLCanvasElement | null;
 const ctx = canvas?.getContext('2d');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const nextUrl = canvas?.dataset.nextUrl || '/2048/';
 
 if (canvas && ctx) {
   const cubies = buildCubies();
 
-  type Phase = 'SOLVED_PAUSE' | 'SCRAMBLING' | 'THINK_PAUSE' | 'SOLVING' | 'MOVE_GAP';
-  let phase: Phase = 'SOLVED_PAUSE';
+  type Phase = 'INTRO_PAUSE' | 'SCRAMBLING' | 'THINK_PAUSE' | 'SOLVING' | 'MOVE_GAP' | 'CHARGE' | 'SHATTER';
+  let phase: Phase = 'INTRO_PAUSE';
   let nextPhaseAfterGap: Phase = 'SCRAMBLING';
-  let phaseTimer = 650;
+  let phaseTimer = 450;
   let scrambleMoves: Move[] = [];
   let solveMoves: Move[] = [];
   let activeMove: Move | null = null;
   let moveElapsed = 0;
-  let moveDuration = 160;
-
-  // Solved pulse & expanding deep-space ring
-  let solvedPulse = 0; // 1 -> 0 decay after solve
+  let moveDuration = 145;
+  let shatterElapsed = 0;
+  const SHATTER_DURATION = 780;
+  let fadeStarted = false;
+  let navigated = false;
 
   // View rotation & pointer drag inertia
   let viewRx = -0.46;
@@ -223,6 +358,14 @@ if (canvas && ctx) {
 
   resize();
   window.addEventListener('resize', resize);
+
+  // Unlock Web Audio on first user interaction
+  const unlock = () => {
+    ensureAudio();
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('touchstart', unlock, { passive: true });
+  window.addEventListener('keydown', unlock, { passive: true });
 
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
@@ -270,33 +413,59 @@ if (canvas && ctx) {
     }
   }
 
+  function startShatter() {
+    phase = 'SHATTER';
+    shatterElapsed = 0;
+    playShatter();
+    for (const c of cubies) {
+      const radial = normalize({
+        x: c.pos[0] + (Math.random() - 0.5) * 0.45,
+        y: c.pos[1] + (Math.random() - 0.5) * 0.45,
+        z: c.pos[2] + (Math.random() - 0.5) * 0.45,
+      });
+      const speed = 4.2 + Math.random() * 4.8;
+      c.shatterVel = {
+        x: radial.x * speed,
+        y: radial.y * speed,
+        z: radial.z * speed,
+      };
+      c.shatterAxis = normalize({
+        x: Math.random() - 0.5,
+        y: Math.random() - 0.5,
+        z: Math.random() - 0.5,
+      });
+      c.shatterSpin = (Math.random() > 0.5 ? 1 : -1) * (4 + Math.random() * 6);
+    }
+  }
+
   function startNextScrambleMove() {
     if (scrambleMoves.length === 0) {
       phase = 'THINK_PAUSE';
-      phaseTimer = 500;
+      phaseTimer = 380;
       activeMove = null;
       return;
     }
     activeMove = scrambleMoves.shift()!;
     moveElapsed = 0;
-    moveDuration = 155;
+    moveDuration = 145;
     applyRecoil(activeMove, 0.0042);
+    playTick(false);
   }
 
   function startNextSolveMove() {
     if (solveMoves.length === 0) {
-      phase = 'SOLVED_PAUSE';
-      phaseTimer = 1750;
+      phase = 'CHARGE';
+      phaseTimer = 260;
       activeMove = null;
-      solvedPulse = 1;
+      playCharge();
       return;
     }
     activeMove = solveMoves.shift()!;
     moveElapsed = 0;
     const rem = solveMoves.length;
-    // Slight deliberate deceleration on final 2 moves
-    moveDuration = rem === 0 ? 330 : rem === 1 ? 280 : 235;
+    moveDuration = rem === 0 ? 310 : rem === 1 ? 260 : 210;
     applyRecoil(activeMove, 0.0032);
+    playTick(true);
   }
 
   let lastTime = performance.now();
@@ -309,12 +478,11 @@ if (canvas && ctx) {
     if (!reducedMotion) {
       floatTime += dt * 0.001;
 
-      if (!isDragging) {
+      if (!isDragging && phase !== 'SHATTER') {
         viewRx += velRx;
         viewRy += velRy;
         velRx *= 0.94;
         velRy *= 0.94;
-        // Weightless deep-space orbital drift
         viewRy += dt * 0.00022;
         viewRx += Math.cos(floatTime * 0.45) * dt * 0.00004;
       }
@@ -327,14 +495,10 @@ if (canvas && ctx) {
       recoilRx += recoilVelRx;
       recoilRy += recoilVelRy;
 
-      if (solvedPulse > 0) {
-        solvedPulse = Math.max(0, solvedPulse - dt / 1100);
-      }
-
-      if (phase === 'SOLVED_PAUSE') {
+      if (phase === 'INTRO_PAUSE') {
         phaseTimer -= dt;
         if (phaseTimer <= 0) {
-          scrambleMoves = generateScramble(14);
+          scrambleMoves = generateScramble(10);
           solveMoves = scrambleMoves
             .slice()
             .reverse()
@@ -355,6 +519,22 @@ if (canvas && ctx) {
           if (phase === 'SCRAMBLING') startNextScrambleMove();
           else startNextSolveMove();
         }
+      } else if (phase === 'CHARGE') {
+        phaseTimer -= dt;
+        if (phaseTimer <= 0) {
+          startShatter();
+        }
+      } else if (phase === 'SHATTER') {
+        shatterElapsed += dt;
+        if (shatterElapsed >= 480 && !fadeStarted) {
+          fadeStarted = true;
+          canvas!.classList.add('is-fading');
+        }
+        if (shatterElapsed >= SHATTER_DURATION && !navigated) {
+          navigated = true;
+          window.location.href = nextUrl;
+          return;
+        }
       } else if (activeMove) {
         moveElapsed += dt;
         if (moveElapsed >= moveDuration) {
@@ -362,7 +542,7 @@ if (canvas && ctx) {
           activeMove = null;
           nextPhaseAfterGap = phase;
           phase = 'MOVE_GAP';
-          phaseTimer = nextPhaseAfterGap === 'SCRAMBLING' ? 32 : 42;
+          phaseTimer = nextPhaseAfterGap === 'SCRAMBLING' ? 28 : 36;
         }
       }
     }
@@ -375,35 +555,32 @@ if (canvas && ctx) {
     ctx!.clearRect(0, 0, width, height);
 
     const minDim = Math.min(width, height);
-    const pulseProgress = 1 - solvedPulse;
-    const breathScale =
-      solvedPulse > 0 ? 1 + Math.sin(pulseProgress * Math.PI) * 0.032 * solvedPulse : 1;
-    const cubeScale = minDim * 0.145 * breathScale;
+    const cubeScale = minDim * 0.145;
     const fov = cubeScale * 8.2;
     const camDist = cubeScale * 7.8;
-    const cx = width * 0.5;
-    const cy = height * 0.5 + (reducedMotion ? 0 : Math.sin(floatTime * 0.85) * 6);
 
-    // Subtle deep-space ambient core glow + solved ring
+    let tremorX = 0;
+    let tremorY = 0;
+    let chargeGap = 1;
+    if (phase === 'CHARGE') {
+      const cp = 1 - Math.max(0, phaseTimer) / 260;
+      tremorX = (Math.random() - 0.5) * 4.5 * cp;
+      tremorY = (Math.random() - 0.5) * 4.5 * cp;
+      chargeGap = 1 + cp * 0.08;
+    }
+
+    const cx = width * 0.5 + tremorX;
+    const cy = height * 0.5 + (reducedMotion ? 0 : Math.sin(floatTime * 0.85) * 6) + tremorY;
+
+    // Subtle deep-space core glow
     const ambientRadius = minDim * 0.44;
-    const ambientAlpha = 0.16 + solvedPulse * 0.12;
+    const shatterFade =
+      phase === 'SHATTER' ? Math.max(0, 1 - shatterElapsed / SHATTER_DURATION) : 1;
     const bgGlow = ctx!.createRadialGradient(cx, cy, 0, cx, cy, ambientRadius);
-    bgGlow.addColorStop(0, `rgba(54, 78, 128, ${ambientAlpha.toFixed(3)})`);
+    bgGlow.addColorStop(0, `rgba(54, 78, 128, ${(0.16 * shatterFade).toFixed(3)})`);
     bgGlow.addColorStop(1, 'rgba(3, 4, 7, 0)');
     ctx!.fillStyle = bgGlow;
     ctx!.fillRect(0, 0, width, height);
-
-    if (solvedPulse > 0) {
-      const ringRadius = minDim * (0.2 + pulseProgress * 0.24);
-      const ringAlpha = Math.sin(pulseProgress * Math.PI) * 0.18;
-      if (ringAlpha > 0.005) {
-        ctx!.beginPath();
-        ctx!.arc(cx, cy, ringRadius, 0, Math.PI * 2);
-        ctx!.strokeStyle = `rgba(220, 232, 255, ${ringAlpha.toFixed(3)})`;
-        ctx!.lineWidth = 1;
-        ctx!.stroke();
-      }
-    }
 
     const viewMat = mulMat(rotMat('x', viewRx + recoilRx), rotMat('y', viewRy + recoilRy));
 
@@ -411,13 +588,16 @@ if (canvas && ctx) {
     let sliceExpand = 0;
     if (activeMove) {
       const t = Math.min(1, moveElapsed / moveDuration);
-      const eased =
-        phase === 'SOLVING' ? easeMagneticOvershoot(t) : easeScramble(t);
+      const eased = phase === 'SOLVING' ? easeMagneticOvershoot(t) : easeScramble(t);
       const angle = activeMove.dir * (Math.PI / 2) * eased;
       sliceMat = rotMat(activeMove.axis, angle);
-      // Mechanical slice micro-expansion peaking at mid-turn
       sliceExpand = Math.sin(Math.min(1, t) * Math.PI) * 0.045 * activeMove.layer;
     }
+
+    const shatterT = phase === 'SHATTER' ? shatterElapsed / 1000 : 0;
+    const shatterEase = phase === 'SHATTER' ? Math.min(1, shatterElapsed / SHATTER_DURATION) : 0;
+    const cubieAlpha =
+      phase === 'SHATTER' ? Math.max(0, 1 - Math.max(0, (shatterEase - 0.35) / 0.65)) : 1;
 
     const faces: RenderFace[] = [];
     const bodyHalf = 0.475;
@@ -426,7 +606,11 @@ if (canvas && ctx) {
 
     for (const c of cubies) {
       let worldMat = c.mat;
-      let worldPos: Vec3 = { x: c.pos[0], y: c.pos[1], z: c.pos[2] };
+      let worldPos: Vec3 = {
+        x: c.pos[0] * chargeGap,
+        y: c.pos[1] * chargeGap,
+        z: c.pos[2] * chargeGap,
+      };
 
       if (activeMove && sliceMat) {
         const idx = activeMove.axis === 'x' ? 0 : activeMove.axis === 'y' ? 1 : 2;
@@ -437,6 +621,14 @@ if (canvas && ctx) {
           else if (activeMove.axis === 'y') worldPos.y += sliceExpand;
           else worldPos.z += sliceExpand;
         }
+      } else if (phase === 'SHATTER' && c.shatterVel && c.shatterAxis && c.shatterSpin) {
+        worldPos = {
+          x: worldPos.x + c.shatterVel.x * shatterT,
+          y: worldPos.y + c.shatterVel.y * shatterT,
+          z: worldPos.z + c.shatterVel.z * shatterT,
+        };
+        const spinMat = rotAxisAngle(c.shatterAxis, c.shatterSpin * shatterT);
+        worldMat = mulMat(spinMat, worldMat);
       }
 
       const finalMat = mulMat(viewMat, worldMat);
@@ -449,6 +641,9 @@ if (canvas && ctx) {
           y: (finalPos.y + n.y * bodyHalf) * cubeScale,
           z: (finalPos.z + n.z * bodyHalf) * cubeScale,
         };
+
+        // Skip faces behind camera during shatter
+        if (camDist - faceCenter.z < 50) continue;
 
         const toCam = {
           x: -faceCenter.x,
@@ -504,6 +699,7 @@ if (canvas && ctx) {
           shade,
           spec,
           depth: Math.hypot(faceCenter.x, faceCenter.y, camDist - faceCenter.z),
+          alpha: cubieAlpha,
         });
       }
     }
@@ -511,6 +707,9 @@ if (canvas && ctx) {
     faces.sort((a, b) => b.depth - a.depth);
 
     for (const face of faces) {
+      if (face.alpha <= 0.01) continue;
+      ctx!.globalAlpha = face.alpha;
+
       const br = Math.round(BODY_COLOR[0] * face.shade);
       const bg = Math.round(BODY_COLOR[1] * face.shade);
       const bb = Math.round(BODY_COLOR[2] * face.shade);
@@ -546,6 +745,7 @@ if (canvas && ctx) {
         ctx!.stroke();
       }
     }
+    ctx!.globalAlpha = 1;
   }
 
   requestAnimationFrame(frame);
