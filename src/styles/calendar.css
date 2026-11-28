@@ -4,7 +4,7 @@
   --paper-hi: #f1efe6;
   --paper-mid: #ebe8dc;
   --paper-lo: #e1decf;
-  --paper-back: #e9e6da;
+  --paper-back: #e7e3d6;
   --ink-green: #1d743a;
   --ink-red: #bf2622;
   --ink: var(--ink-green);
@@ -135,87 +135,184 @@ button {
 .page-top {
   z-index: 20;
   cursor: grab;
-  transform-origin: 100% 0%;
-  will-change: transform, clip-path, opacity;
-  /* Thin newsprint ghosting: faintly reveals underlying next-day ink when flat */
+  /* Thin newsprint ghosting: faintly reveals underlying next-day ink when resting flat */
   opacity: 0.935;
-  transition: opacity 0.16s ease;
-  --tear-prog: 0;
-  --tear-angle: 125deg;
-  --tear-crease: 20%;
+  transition: opacity 0.14s ease;
 }
 
-.page-top:active,
-.page-top.is-tearing {
+.page-top:active {
   cursor: grabbing;
 }
 
-.page-top.is-tearing,
-.page-top.is-half-torn {
-  opacity: 1;
-  /* Jagged-edge shadow that respects clip-path */
-  filter: drop-shadow(
-    0 calc(4px + var(--tear-prog) * 18px) calc(8px + var(--tear-prog) * 20px) rgba(0, 0, 0, 0.44)
-  );
+/* While the 3D deformable strip mesh is active, keep #page-top invisible for hit-testing only */
+.page-top.is-mesh-active {
+  opacity: 0 !important;
+  transition: none;
+  cursor: grabbing;
 }
 
-.page-top.is-snapping {
-  transition:
-    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.18s ease,
-    filter 0.24s ease;
-}
-
-/* Dynamic paper bending highlight & crease shadow along the tear frontier */
-.page-top::after {
-  content: '';
+/* ---------- 3D Multi-Strip Wrinkled Paper Mesh ---------- */
+.tear-mesh,
+.falling-mesh-wrap {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  z-index: 5;
-  opacity: calc(var(--tear-prog) * 0.92);
-  background: linear-gradient(
-    var(--tear-angle),
-    rgba(255, 255, 255, 0.28) 0%,
-    rgba(0, 0, 0, 0.16) calc(var(--tear-crease) * 0.72),
-    rgba(255, 255, 255, 0.14) calc(var(--tear-crease) * 0.96),
-    transparent calc(var(--tear-crease) * 1.45)
-  );
-}
-
-/* Double-sided 3D falling sheet container */
-.falling-sheet-wrap {
-  position: absolute;
-  inset: 0;
-  z-index: 25;
   pointer-events: none;
   transform-style: preserve-3d;
-  transform-origin: 50% 25%;
+}
+
+.tear-mesh {
+  z-index: 22;
+  display: none;
+}
+
+.tear-mesh.is-visible {
+  display: block;
+}
+
+.falling-mesh-wrap {
+  z-index: 26;
+  transform-origin: 50% 45%;
   will-change: transform, opacity;
 }
 
-.falling-face-front {
-  transform: rotateY(0deg) translateZ(0.5px);
-  filter: drop-shadow(0 20px 36px rgba(0, 0, 0, 0.46));
+/* Soft cast shadow projected onto the underlying next-day sheet during tearing */
+.tear-cast-shadow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 72% 85% at var(--sh-x, 28%) var(--sh-y, 46%),
+    rgba(0, 0, 0, 0.36) 0%,
+    rgba(0, 0, 0, 0.14) 52%,
+    transparent 82%
+  );
+  transform: translateZ(0.2px);
 }
 
-.falling-face-back {
-  transform: rotateY(180deg) translateZ(0.5px);
+.mesh-strip {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.strip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: clip-path;
+}
+
+.strip-front {
+  transform: translateZ(0.35px);
+}
+
+.strip-back {
+  transform-origin: 50% 50%;
+  transform: rotateY(180deg) translateZ(0.35px);
+  border-radius: 0 0 4px 4px;
+  overflow: hidden;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, #efede4 0%, var(--paper-back) 65%, #dedad0 100%);
-  filter: drop-shadow(0 20px 36px rgba(0, 0, 0, 0.44));
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.94' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #eeece2 0%, var(--paper-back) 65%, #dcd8cd 100%);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  --ink: var(--ink-green);
 }
 
-/* Ink bleeding through the back of thin almanac paper */
-.falling-face-back .sheet-content {
+.strip-back[data-weekend='true'] {
+  --ink: var(--ink-red);
+}
+
+/* Translucent ink bleeding through the back of thin almanac paper */
+.strip-back-ghost {
+  flex: 1;
+  padding: 14px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   transform: scaleX(-1);
-  opacity: 0.17;
-  filter: blur(0.45px) saturate(0.82);
+  opacity: 0.16;
+  filter: blur(0.6px) saturate(0.78);
 }
 
-.falling-face-back .sheet-perf {
-  opacity: 0.35;
+.back-ghost-num {
+  text-align: center;
+  font-family: 'Arial Black', 'Helvetica Neue', Impact, sans-serif;
+  font-weight: 900;
+  font-size: clamp(92px, 28vw, 134px);
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  margin-top: 8px;
+}
+
+.back-ghost-banner {
+  display: flex;
+  justify-content: space-between;
+  border-top: 2px solid var(--ink);
+  padding-top: 6px;
+  font-family: var(--font-serif);
+  font-size: clamp(18px, 5.2vw, 23px);
+  font-weight: 900;
+}
+
+.back-ghost-frame {
+  flex: 1;
+  margin-top: 8px;
+  border: 2.5px solid var(--ink);
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0 22px,
+    color-mix(in srgb, var(--ink) 26%, transparent) 22px 24px
+  );
+}
+
+.back-ghost-foot {
+  height: 16px;
+  margin-top: 6px;
+  background: var(--ink);
+}
+
+/* Per-strip dynamic 3D wrinkle lighting, crease ridges & micro-crinkle grain */
+.strip-shade,
+.strip-shade-back {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.strip-shade {
+  background:
+    /* Fine tension micro-wrinkles radiating along the strip crease */
+    repeating-linear-gradient(
+      var(--wr-angle, 166deg),
+      rgba(255, 255, 255, calc(var(--wr-stress, 0) * 0.22)) 0px,
+      rgba(0, 0, 0, calc(var(--wr-stress, 0) * 0.16)) 5px,
+      rgba(255, 255, 255, calc(var(--wr-stress, 0) * 0.14)) 11px,
+      rgba(0, 0, 0, calc(var(--wr-stress, 0) * 0.1)) 19px
+    ),
+    /* Primary 3D surface normal crease highlight / shadow trough */
+    linear-gradient(
+      var(--wr-angle, 166deg),
+      rgba(0, 0, 0, var(--sh-dark, 0)) 0%,
+      rgba(255, 255, 248, var(--sh-lite, 0)) 46%,
+      rgba(0, 0, 0, calc(var(--sh-dark, 0) * 0.72)) 100%
+    );
+}
+
+.strip-shade-back {
+  background: linear-gradient(
+    var(--wr-angle, 166deg),
+    rgba(0, 0, 0, var(--sh-back-dark, 0)) 0%,
+    rgba(255, 255, 248, var(--sh-back-lite, 0)) 50%,
+    rgba(0, 0, 0, calc(var(--sh-back-dark, 0) * 0.65)) 100%
+  );
 }
 
 /* Leftover jagged paper stubs & real-time active stub under the top roll */
@@ -650,7 +747,6 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-top.is-snapping,
   .today-btn {
     transition-duration: 0.01ms !important;
   }

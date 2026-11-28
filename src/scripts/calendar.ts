@@ -67,9 +67,14 @@ const SOLAR_TERMS: Array<[number, number, string]> = [
   [11, 7, '立冬'], [11, 22, '小雪'], [12, 7, '大雪'], [12, 21, '冬至'],
 ];
 
+const STRIP_COUNT = 9;
+const SLANT_PCT = 24; // Slanted crease offset (% of sheet width from top to bottom)
+const SEAM_PAD_PCT = 0.42; // Sub-pixel overlap to prevent hairline seams
+
 const stackEl = document.getElementById('cal-stack');
 const stubsEl = document.getElementById('torn-stubs');
 const activeStubEl = document.getElementById('active-stub');
+const tearMeshEl = document.getElementById('tear-mesh');
 const pageTop = document.getElementById('page-top');
 const pageUnder = document.getElementById('page-under');
 const todayBtn = document.getElementById('today-btn') as HTMLButtonElement | null;
@@ -78,6 +83,93 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matc
 interface TearPoint {
   x: number; // 0..100 (%)
   y: number; // px from top
+}
+
+interface StripRefs {
+  node: HTMLElement;
+  front: HTMLElement;
+  back: HTMLElement;
+  shade: HTMLElement;
+  shadeBack: HTMLElement;
+}
+
+type Mat4 = Float64Array;
+
+/* ---------- 4x4 Column-Major 3D Matrix Math (Exact Rodrigues Seam Chaining) ---------- */
+function mat4Identity(): Mat4 {
+  const m = new Float64Array(16);
+  m[0] = 1;
+  m[5] = 1;
+  m[10] = 1;
+  m[15] = 1;
+  return m;
+}
+
+function mat4Multiply(a: Mat4, b: Mat4): Mat4 {
+  const out = new Float64Array(16);
+  for (let col = 0; col < 4; col++) {
+    const b0 = b[col * 4];
+    const b1 = b[col * 4 + 1];
+    const b2 = b[col * 4 + 2];
+    const b3 = b[col * 4 + 3];
+    for (let row = 0; row < 4; row++) {
+      out[col * 4 + row] =
+        a[row] * b0 +
+        a[4 + row] * b1 +
+        a[8 + row] * b2 +
+        a[12 + row] * b3;
+    }
+  }
+  return out;
+}
+
+function mat4Translate(tx: number, ty: number, tz: number): Mat4 {
+  const m = mat4Identity();
+  m[12] = tx;
+  m[13] = ty;
+  m[14] = tz;
+  return m;
+}
+
+function mat4RotateAxis(ux: number, uy: number, uz: number, rad: number): Mat4 {
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  const t = 1 - c;
+  const m = mat4Identity();
+  m[0] = t * ux * ux + c;
+  m[1] = t * ux * uy + s * uz;
+  m[2] = t * ux * uz - s * uy;
+  m[4] = t * ux * uy - s * uz;
+  m[5] = t * uy * uy + c;
+  m[6] = t * uy * uz + s * ux;
+  m[8] = t * ux * uz + s * uy;
+  m[9] = t * uy * uz - s * ux;
+  m[10] = t * uz * uz + c;
+  return m;
+}
+
+function mat4RotateAroundLine(
+  px: number,
+  py: number,
+  ux: number,
+  uy: number,
+  uz: number,
+  rad: number,
+): Mat4 {
+  if (Math.abs(rad) < 1e-5) return mat4Identity();
+  return mat4Multiply(
+    mat4Translate(px, py, 0),
+    mat4Multiply(mat4RotateAxis(ux, uy, uz, rad), mat4Translate(-px, -py, 0)),
+  );
+}
+
+function mat4ToCSS(m: Mat4): string {
+  const parts: string[] = [];
+  for (let i = 0; i < 16; i++) {
+    const v = Math.abs(m[i]) < 1e-6 ? 0 : m[i];
+    parts.push(v.toFixed(5));
+  }
+  return `matrix3d(${parts.join(',')})`;
 }
 
 /* ---------- Mobile-Ready Continuous Web Audio Paper Tear Engine ---------- */
@@ -109,7 +201,6 @@ function initAudio(): AudioContext | null {
       const len = Math.floor(audioCtx.sampleRate * 1.2);
       noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
-      // Lightly shaped pink-ish roughness for newsprint fiber grain
       let b0 = 0;
       let b1 = 0;
       for (let i = 0; i < len; i++) {
@@ -208,13 +299,12 @@ function updateContinuousTearAudio(deltaTear: number, dt: number) {
   }
 
   if (deltaTear > 0.0006) {
-    const speed = deltaTear / Math.max(8, dt); // progress per ms
+    const speed = deltaTear / Math.max(8, dt);
     const targetGain = Math.min(0.44, 0.055 + speed * 44);
     const targetFreq = Math.min(3700, 1250 + speed * 27000 + (Math.random() - 0.5) * 380);
     tearGain.gain.setTargetAtTime(targetGain, now, 0.014);
     tearFilter.frequency.setTargetAtTime(targetFreq, now, 0.018);
 
-    // Immediately mute if finger pauses mid-tear
     tearAudioIdleTimer = window.setTimeout(() => {
       silenceContinuousTearAudio();
     }, 55);
@@ -242,7 +332,7 @@ function playPaperTear(intensity = 1) {
   withAudio((ac, dest) => {
     if (!noiseBuffer) return;
     const now = ac.currentTime;
-    const dur = intensity < 0.7 ? 0.16 : 0.32;
+    const dur = intensity < 0.7 ? 0.16 : 0.3;
 
     const src = ac.createBufferSource();
     src.buffer = noiseBuffer;
@@ -256,7 +346,7 @@ function playPaperTear(intensity = 1) {
     const gain = ac.createGain();
     const peak = 0.34 * intensity;
     gain.gain.setValueAtTime(0.015, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.03);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.028);
     gain.gain.linearRampToValueAtTime(peak * 0.55, now + dur * 0.45);
     gain.gain.linearRampToValueAtTime(peak * 0.82, now + dur * 0.62);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
@@ -269,11 +359,10 @@ function playPaperTear(intensity = 1) {
   });
 }
 
-/* ---------- Jagged Tear Geometry & Sub-Pixel Interlocking Clips ---------- */
+/* ---------- Jagged Tear Geometry & Slanted Strip Clipping ---------- */
 function generateJaggedTear(fromLeft: boolean): TearPoint[] {
   const segments = 24;
   const pts: TearPoint[] = [];
-  // ~25% chance the cheap thin paper snags and drifts deeper near the trailing edge
   const snagCorner = Math.random() < 0.25;
   const driftBias = snagCorner ? 22 + Math.random() * 20 : 3 + Math.random() * 6;
 
@@ -293,58 +382,102 @@ function generateJaggedTear(fromLeft: boolean): TearPoint[] {
 
 function sampleTearY(pts: TearPoint[], x: number): number {
   if (pts.length === 0) return 9;
-  if (x <= pts[0].x) return pts[0].y;
+  const cx = Math.max(0, Math.min(100, x));
+  if (cx <= pts[0].x) return pts[0].y;
   const last = pts[pts.length - 1];
-  if (x >= last.x) return last.y;
+  if (cx >= last.x) return last.y;
 
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i];
     const b = pts[i + 1];
-    if (x >= a.x && x <= b.x) {
-      const t = b.x === a.x ? 0 : (x - a.x) / (b.x - a.x);
+    if (cx >= a.x && cx <= b.x) {
+      const t = b.x === a.x ? 0 : (cx - a.x) / (b.x - a.x);
       return a.y + (b.y - a.y) * t;
     }
   }
   return 9;
 }
 
-function buildSheetClip(pts: TearPoint[], progress: number, fromLeft: boolean): string {
-  if (progress <= 0.002) return '';
-  if (progress >= 0.999) {
-    const edge = pts.map((p) => `${p.x.toFixed(1)}% ${p.y.toFixed(1)}px`);
-    return `polygon(${edge.join(', ')}, 100% 100%, 0% 100%)`;
-  }
-
-  const cutX = fromLeft ? progress * 100 : (1 - progress) * 100;
-  const cutY = sampleTearY(pts, cutX);
-  const coords: string[] = [];
-
+function getStripBounds(index: number, fromLeft: boolean): { xLTop: number; xRTop: number; xLBot: number; xRBot: number } {
+  const span = 100 + SLANT_PCT;
+  const step = span / STRIP_COUNT;
   if (fromLeft) {
-    for (const p of pts) {
-      if (p.x < cutX) coords.push(`${p.x.toFixed(1)}% ${p.y.toFixed(1)}px`);
-    }
-    coords.push(`${cutX.toFixed(1)}% ${cutY.toFixed(1)}px`);
-    coords.push(`${cutX.toFixed(1)}% 0px`);
-    coords.push('100% 0px');
+    const xLTop = index * step;
+    const xRTop = (index + 1) * step;
+    return { xLTop, xRTop, xLBot: xLTop - SLANT_PCT, xRBot: xRTop - SLANT_PCT };
   } else {
-    coords.push('0% 0px');
-    coords.push(`${cutX.toFixed(1)}% 0px`);
-    coords.push(`${cutX.toFixed(1)}% ${cutY.toFixed(1)}px`);
-    for (const p of pts) {
-      if (p.x > cutX) coords.push(`${p.x.toFixed(1)}% ${p.y.toFixed(1)}px`);
-    }
+    const xLTop = -SLANT_PCT + index * step;
+    const xRTop = -SLANT_PCT + (index + 1) * step;
+    return { xLTop, xRTop, xLBot: xLTop + SLANT_PCT, xRBot: xRTop + SLANT_PCT };
   }
-
-  return `polygon(${coords.join(', ')}, 100% 100%, 0% 100%)`;
 }
 
-// Horizontally mirrored clip so the rotated back face aligns identically in 3D space
-function buildMirroredFullSheetClip(pts: TearPoint[]): string {
-  const mirrored = pts
+function buildStripPolygons(
+  index: number,
+  pts: TearPoint[],
+  progress: number,
+  fromLeft: boolean,
+  sheetHeight: number,
+): { front: string; back: string } {
+  const { xLTop, xRTop, xLBot, xRBot } = getStripBounds(index, fromLeft);
+  const slantDir = fromLeft ? -1 : 1;
+  const xA = xLTop - SEAM_PAD_PCT;
+  const xB = xRTop + SEAM_PAD_PCT;
+  const cutX = fromLeft ? progress * 100 : (1 - progress) * 100;
+  const fullTorn = progress >= 0.998;
+
+  const isTornAt = (x: number): boolean => {
+    if (fullTorn) return true;
+    if (progress <= 0.002) return false;
+    return fromLeft ? x <= cutX : x >= cutX;
+  };
+
+  const verts: Array<[number, string]> = [];
+  const yLeft = isTornAt(xA) ? sampleTearY(pts, xA) : 0;
+  const xLeftAtY = xA + slantDir * SLANT_PCT * (yLeft / Math.max(1, sheetHeight));
+  verts.push([xLeftAtY, `${yLeft.toFixed(1)}px`]);
+
+  // Add interior jagged points and the active tear frontier step
+  if (fromLeft) {
+    for (const p of pts) {
+      if (p.x > xA && p.x < xB && (fullTorn || p.x < cutX)) {
+        verts.push([p.x, `${p.y.toFixed(1)}px`]);
+      }
+    }
+    if (!fullTorn && cutX > xA && cutX < xB) {
+      const cy = sampleTearY(pts, cutX);
+      verts.push([cutX, `${cy.toFixed(1)}px`]);
+      verts.push([cutX, '0px']);
+    }
+  } else {
+    if (!fullTorn && cutX > xA && cutX < xB) {
+      const cy = sampleTearY(pts, cutX);
+      verts.push([cutX, '0px']);
+      verts.push([cutX, `${cy.toFixed(1)}px`]);
+    }
+    for (const p of pts) {
+      if (p.x > xA && p.x < xB && (fullTorn || p.x > cutX)) {
+        verts.push([p.x, `${p.y.toFixed(1)}px`]);
+      }
+    }
+  }
+
+  const yRight = isTornAt(xB) ? sampleTearY(pts, xB) : 0;
+  const xRightAtY = xB + slantDir * SLANT_PCT * (yRight / Math.max(1, sheetHeight));
+  verts.push([xRightAtY, `${yRight.toFixed(1)}px`]);
+
+  // Close slanted bottom corners
+  verts.push([xRBot + SEAM_PAD_PCT, '100%']);
+  verts.push([xLBot - SEAM_PAD_PCT, '100%']);
+
+  const front = `polygon(${verts.map(([x, y]) => `${x.toFixed(2)}% ${y}`).join(', ')})`;
+  const back = `polygon(${verts
     .slice()
     .reverse()
-    .map((p) => `${(100 - p.x).toFixed(1)}% ${p.y.toFixed(1)}px`);
-  return `polygon(${mirrored.join(', ')}, 100% 100%, 0% 100%)`;
+    .map(([x, y]) => `${(100 - x).toFixed(2)}% ${y}`)
+    .join(', ')})`;
+
+  return { front, back };
 }
 
 function buildActiveStubClip(pts: TearPoint[], progress: number, fromLeft: boolean): string {
@@ -390,6 +523,226 @@ function addTornStub(pts: TearPoint[]) {
   while (stubsEl.children.length > 12) {
     stubsEl.firstElementChild?.remove();
   }
+}
+
+/* ---------- 3D Strip Mesh Builder & Wrinkle Kinematics ---------- */
+let meshStrips: StripRefs[] = [];
+let castShadowEl: HTMLElement | null = null;
+
+function createStripBackEl(sourceSheet: HTMLElement): HTMLElement {
+  const back = document.createElement('div');
+  back.className = 'strip-face strip-back';
+  back.dataset.weekend = sourceSheet.dataset.weekend ?? 'false';
+
+  const dayNum = sourceSheet.querySelector('[data-field="dayNum"]')?.textContent ?? '';
+  const cnDay = sourceSheet.querySelector('[data-field="cnDay"]')?.textContent ?? '';
+  const wdCN = sourceSheet.querySelector('[data-field="wdCN"]')?.textContent ?? '';
+
+  const ghost = document.createElement('div');
+  ghost.className = 'strip-back-ghost';
+  ghost.innerHTML = `
+    <div class="back-ghost-num">${dayNum}</div>
+    <div class="back-ghost-banner"><span>${cnDay}</span><span>${wdCN}</span></div>
+    <div class="back-ghost-frame"></div>
+    <div class="back-ghost-foot"></div>
+  `;
+  const shadeBack = document.createElement('div');
+  shadeBack.className = 'strip-shade-back';
+
+  back.appendChild(ghost);
+  back.appendChild(shadeBack);
+  return back;
+}
+
+function rebuildTearMeshFromTop() {
+  if (!tearMeshEl || !pageTop) return;
+  tearMeshEl.innerHTML = '';
+  meshStrips = [];
+
+  const shadow = document.createElement('div');
+  shadow.className = 'tear-cast-shadow';
+  tearMeshEl.appendChild(shadow);
+  castShadowEl = shadow;
+
+  for (let i = 0; i < STRIP_COUNT; i++) {
+    const node = document.createElement('div');
+    node.className = 'mesh-strip';
+
+    const front = pageTop.cloneNode(true) as HTMLElement;
+    front.removeAttribute('id');
+    front.removeAttribute('tabindex');
+    front.classList.remove('page-top', 'is-mesh-active');
+    front.classList.add('strip-face', 'strip-front');
+    front.style.opacity = '1';
+
+    const shade = document.createElement('div');
+    shade.className = 'strip-shade';
+    front.appendChild(shade);
+
+    const back = createStripBackEl(pageTop);
+    const shadeBack = back.querySelector('.strip-shade-back') as HTMLElement;
+
+    node.appendChild(front);
+    node.appendChild(back);
+    tearMeshEl.appendChild(node);
+
+    meshStrips.push({ node, front, back, shade, shadeBack });
+  }
+}
+
+interface MeshPoseParams {
+  strips: StripRefs[];
+  pts: TearPoint[];
+  progress: number;
+  fromLeft: boolean;
+  tension: number; // 0..1 active hand pull tension
+  wrinklePhase: number;
+  wrinkleAmp: number;
+  width: number;
+  height: number;
+  updateClips: boolean;
+  extraAngles?: number[]; // Optional per-strip angular overrides/flutter
+  anchorLift?: number; // 0..1 gentle detach strain near end
+}
+
+// Compute Rodrigues strip transforms + per-strip 3D crease shading; returns per-seam angles for seamless handoff
+function applyWrinkledMeshPose(params: MeshPoseParams): number[] {
+  const {
+    strips,
+    pts,
+    progress,
+    fromLeft,
+    tension,
+    wrinklePhase,
+    wrinkleAmp,
+    width,
+    height,
+    updateClips,
+    extraAngles,
+    anchorLift = 0,
+  } = params;
+
+  const dirSign = fromLeft ? 1 : -1;
+  const slantPx = -dirSign * (SLANT_PCT / 100) * width;
+  const axisLen = Math.hypot(slantPx, height);
+  const ux = slantPx / axisLen;
+  const uy = height / axisLen;
+
+  const cutX = fromLeft ? progress * 100 : (1 - progress) * 100;
+  const creaseAngleCss = fromLeft ? '164deg' : '16deg';
+
+  // Overhead top-left directional room light
+  const lx = -0.36;
+  const ly = -0.38;
+  const lz = 0.85;
+
+  const seamAngles = new Array<number>(STRIP_COUNT).fill(0);
+  const matrices = new Array<Mat4>(STRIP_COUNT);
+
+  // Subtle base strain only when tearing past 82% so untorn anchor stays rock-solid pinned earlier
+  let chainMat = mat4Identity();
+  if (anchorLift > 0.001) {
+    const px = fromLeft ? width : 0;
+    chainMat = mat4Multiply(
+      mat4Translate(dirSign * anchorLift * 14, anchorLift * 12, anchorLift * 10),
+      mat4RotateAroundLine(px, 0, ux, uy, 0, dirSign * anchorLift * 0.14),
+    );
+  }
+
+  // Traverse from pinned anchor strip outward to the torn free edge
+  for (let step = 0; step < STRIP_COUNT; step++) {
+    const idx = fromLeft ? STRIP_COUNT - 1 - step : step;
+    const { xLTop, xRTop } = getStripBounds(idx, fromLeft);
+    const seamX = fromLeft ? xRTop : xLTop;
+
+    if (step > 0) {
+      // Determine how free this seam is relative to the active tear frontier
+      const distPastTear = fromLeft ? cutX - seamX : seamX - cutX;
+      const freeFactor = Math.max(0, Math.min(1, (distPastTear + 9) / 16));
+
+      let rad = 0;
+      if (extraAngles) {
+        rad = extraAngles[idx];
+      } else if (freeFactor > 0.001) {
+        // Peak crease bend right near the tear frontier + smooth paper curl behind it
+        const frontierBoost = Math.exp(-Math.pow((distPastTear - 6) / 18, 2));
+        const baseCurlDeg = (3.8 + tension * 5.8 + frontierBoost * (4.5 + tension * 5.5)) * freeFactor;
+
+        // Multi-harmonic alternating buckling ridges = physical 3D thin-paper wrinkles!
+        const harmonic1 = Math.sin(idx * 2.25 + wrinklePhase);
+        const harmonic2 = Math.cos(idx * 3.85 - wrinklePhase * 1.4);
+        const buckleDeg =
+          (harmonic1 * 0.68 + harmonic2 * 0.42) *
+          wrinkleAmp *
+          (0.42 + tension * 0.85 + frontierBoost * 0.55) *
+          freeFactor;
+
+        rad = dirSign * ((baseCurlDeg + buckleDeg) * Math.PI) / 180;
+      }
+
+      seamAngles[idx] = rad;
+      if (Math.abs(rad) > 1e-5) {
+        const seamPx = (seamX / 100) * width;
+        chainMat = mat4Multiply(chainMat, mat4RotateAroundLine(seamPx, 0, ux, uy, 0, rad));
+      }
+    }
+
+    matrices[idx] = chainMat;
+  }
+
+  // Apply transforms, clips, and real-time 3D normal lighting to each strip
+  for (let idx = 0; idx < STRIP_COUNT; idx++) {
+    const strip = strips[idx];
+    const m = matrices[idx];
+    strip.node.style.transform = mat4ToCSS(m);
+
+    if (updateClips) {
+      const polys = buildStripPolygons(idx, pts, progress, fromLeft, height);
+      strip.front.style.clipPath = polys.front;
+      strip.back.style.clipPath = polys.back;
+    }
+
+    // World surface normal is column 2 of the transform matrix
+    const nx = m[8];
+    const ny = m[9];
+    const nz = m[10];
+    const dot = nx * lx + ny * ly + nz * lz;
+    const baseDot = lz; // flat sheet normal (0,0,1) dot L
+    const delta = dot - baseDot;
+
+    // Emphasize local wrinkle curvature contrast between adjacent strips
+    const localCrease = Math.min(1, Math.abs(seamAngles[idx]) / 0.24);
+    const { xLTop, xRTop } = getStripBounds(idx, fromLeft);
+    const midX = (xLTop + xRTop) * 0.5;
+    const nearTear = Math.exp(-Math.pow((midX - cutX) / 22, 2));
+    const stressVis = Math.min(1, (localCrease * 0.65 + nearTear * tension * 0.85) * (progress > 0.02 ? 1 : 0));
+
+    const darkAlpha = Math.max(0, Math.min(0.42, -delta * 0.72 + localCrease * 0.14));
+    const liteAlpha = Math.max(0, Math.min(0.36, delta * 0.78 + localCrease * 0.12));
+
+    strip.shade.style.setProperty('--wr-angle', creaseAngleCss);
+    strip.shade.style.setProperty('--sh-dark', darkAlpha.toFixed(3));
+    strip.shade.style.setProperty('--sh-lite', liteAlpha.toFixed(3));
+    strip.shade.style.setProperty('--wr-stress', stressVis.toFixed(3));
+
+    // Back-face lighting uses flipped normal (-nx, -ny, -nz)
+    const backDelta = -dot - baseDot;
+    const backDark = Math.max(0, Math.min(0.36, -backDelta * 0.55 + localCrease * 0.08));
+    const backLite = Math.max(0, Math.min(0.28, backDelta * 0.6));
+    strip.shadeBack.style.setProperty('--wr-angle', creaseAngleCss);
+    strip.shadeBack.style.setProperty('--sh-back-dark', backDark.toFixed(3));
+    strip.shadeBack.style.setProperty('--sh-back-lite', backLite.toFixed(3));
+  }
+
+  // Update projected shadow on underlying sheet
+  if (castShadowEl && !extraAngles) {
+    castShadowEl.style.opacity = Math.min(0.95, progress * 1.15).toFixed(3);
+    const shX = fromLeft ? Math.max(12, progress * 68) : Math.min(88, 100 - progress * 68);
+    castShadowEl.style.setProperty('--sh-x', `${shX.toFixed(1)}%`);
+    castShadowEl.style.setProperty('--sh-y', `${(34 + progress * 24).toFixed(1)}%`);
+  }
+
+  return seamAngles;
 }
 
 /* ---------- Almanac Data Engine ---------- */
@@ -549,7 +902,7 @@ function fillSheet(el: HTMLElement | null, date: Date) {
   set('tide', `涨潮 ${h1}:${m1} · 落潮 ${h2}:${m2}`);
 }
 
-/* ---------- State & Double-Sided Thin-Paper Flutter Physics ---------- */
+/* ---------- State, Seamless Off-Screen Paper Fall & Interactive Kinematics ---------- */
 let dayOffset = 0;
 try {
   const saved = Number(localStorage.getItem(STORAGE_KEY));
@@ -569,59 +922,80 @@ function saveOffset() {
 function renderSheets() {
   fillSheet(pageTop, getDateForOffset(dayOffset));
   fillSheet(pageUnder, getDateForOffset(dayOffset + 1));
+  if (!reducedMotion) {
+    rebuildTearMeshFromTop();
+  }
   if (todayBtn) {
     todayBtn.hidden = dayOffset === 0;
   }
 }
 
-function spawnFallingSheet(
+function spawnSeamlessFallingMesh(
   pts: TearPoint[],
   fromLeft: boolean,
-  startX: number,
-  startY: number,
-  startRz: number,
-  startRx: number,
-  startRy: number,
+  initialAngles: number[],
+  initialAnchorLift: number,
   vx: number,
   vy: number,
 ) {
-  if (!stackEl || !pageTop || reducedMotion) return;
+  if (!stackEl || !tearMeshEl || reducedMotion) return;
 
+  const rect = stackEl.getBoundingClientRect();
+  const width = rect.width || 360;
+  const height = rect.height || 490;
+
+  // Clone the exact deformed 3D strip mesh so detachment has ZERO jump or pivot teleport
   const wrap = document.createElement('div');
-  wrap.className = 'falling-sheet-wrap';
+  wrap.className = 'falling-mesh-wrap';
 
-  // Front face
-  const front = pageTop.cloneNode(true) as HTMLElement;
-  front.removeAttribute('id');
-  front.removeAttribute('tabindex');
-  front.classList.remove('page-top', 'is-snapping', 'is-tearing', 'is-half-torn');
-  front.classList.add('falling-face-front');
-  front.style.transform = '';
-  front.style.opacity = '1';
-  front.style.clipPath = buildSheetClip(pts, 1, fromLeft);
+  const fallingStrips: StripRefs[] = [];
+  for (const s of meshStrips) {
+    const nodeClone = s.node.cloneNode(true) as HTMLElement;
+    const front = nodeClone.querySelector('.strip-front') as HTMLElement;
+    const back = nodeClone.querySelector('.strip-back') as HTMLElement;
+    const shade = nodeClone.querySelector('.strip-shade') as HTMLElement;
+    const shadeBack = nodeClone.querySelector('.strip-shade-back') as HTMLElement;
+    wrap.appendChild(nodeClone);
+    fallingStrips.push({ node: nodeClone, front, back, shade, shadeBack });
+  }
 
-  // Translucent ink-bled back face
-  const back = front.cloneNode(true) as HTMLElement;
-  back.classList.remove('falling-face-front');
-  back.classList.add('falling-face-back');
-  back.style.clipPath = buildMirroredFullSheetClip(pts);
+  // Ensure all strips are clipped to 100% detached jagged top edge
+  applyWrinkledMeshPose({
+    strips: fallingStrips,
+    pts,
+    progress: 1,
+    fromLeft,
+    tension: 0.4,
+    wrinklePhase: activeWrinklePhase,
+    wrinkleAmp: activeWrinkleAmp,
+    width,
+    height,
+    updateClips: true,
+    extraAngles: initialAngles,
+    anchorLift: initialAnchorLift,
+  });
 
-  wrap.appendChild(front);
-  wrap.appendChild(back);
   stackEl.appendChild(wrap);
 
   const dirSign = fromLeft ? 1 : -1;
-  let x = startX;
-  let y = startY;
-  let rz = startRz;
-  let rx = startRx;
-  let ry = startRy;
-  let velX = vx * 0.65 + dirSign * 2.4;
-  let velY = Math.max(1.8, vy * 0.45);
-  const vrZ = -dirSign * (1.1 + Math.random() * 1.4);
-  // Strong enough Y-spin to flip the thin paper and show the ink-bled back mid-air
-  const vrY = dirSign * (3.2 + Math.random() * 2.2);
-  let alpha = 1;
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  let roll = 0;
+  let pitch = 0;
+  let yaw = 0;
+
+  // Inherit hand fling velocity gently, without rigid cannonball launch
+  let velX = Math.max(-14, Math.min(14, vx * 0.58)) + dirSign * 1.4;
+  let velY = Math.max(1.2, Math.min(12, vy * 0.45 + 1.6));
+  const yawSpeed = dirSign * (1.55 + Math.random() * 1.15);
+  const flutterFreq = 0.0062 + Math.random() * 0.0018;
+  const flutterPhase0 = Math.random() * Math.PI * 2;
+  const waveSeed = Math.random() * Math.PI * 2;
+
+  const exitBottomY = window.innerHeight - rect.top + 180;
+  const exitSideX = window.innerWidth + 180;
+
   let elapsed = 0;
   let last = performance.now();
 
@@ -631,22 +1005,56 @@ function spawnFallingSheet(
     const f = dt / 16;
     elapsed += dt;
 
-    // Thin-paper aerodynamics: gentle gravity, air drag, and swaying flutter
-    const flutterPhase = elapsed * 0.0095;
-    velY = Math.min(11.5, velY + (0.34 + Math.abs(Math.cos(flutterPhase)) * 0.14) * f);
-    velX *= 0.962;
-    const flutterX = Math.sin(flutterPhase) * 1.85;
-    x += (velX + flutterX) * f;
+    // Leaf-fall aerodynamics: air drag, buoyant pendulum sway, natural off-screen exit
+    const phase = elapsed * flutterFreq + flutterPhase0;
+    const swayAccel = Math.sin(phase);
+    const liftFactor = 0.65 + 0.35 * Math.abs(Math.cos(phase));
+
+    velY = Math.min(16.5, velY + 0.34 * liftFactor * f);
+    velX = velX * Math.pow(0.978, f) + swayAccel * 0.24 * f;
+
+    x += (velX + swayAccel * 2.1) * f;
     y += velY * f;
-    rz += (vrZ + Math.cos(flutterPhase) * 0.65) * f;
-    ry += vrY * f;
-    rx = Math.min(54, rx + 0.72 * f);
-    alpha = Math.max(0, 1 - Math.max(0, (elapsed - 420) / 520));
+    z = Math.min(95, z + 0.75 * f);
 
-    wrap.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 28px) rotateZ(${rz.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
-    wrap.style.opacity = alpha.toFixed(3);
+    // Gentle aerodynamic banking & turning instead of stiff card spin
+    roll += (Math.cos(phase) * 0.95 - dirSign * 0.22) * f;
+    pitch += (0.48 + Math.sin(phase * 1.3) * 0.32) * f;
+    yaw += yawSpeed * f;
 
-    if (alpha > 0.01 && elapsed < 960) {
+    // Living mid-air cloth/paper flutter: sharp tear creases relax into a traveling air wave
+    const relax = Math.exp(-elapsed / 440);
+    const airWaveAmp = 0.115 * (1 - Math.exp(-elapsed / 220));
+    const curAngles = new Array<number>(STRIP_COUNT);
+    for (let i = 0; i < STRIP_COUNT; i++) {
+      const wave = Math.sin(elapsed * 0.011 - i * 0.58 + waveSeed) * airWaveAmp;
+      curAngles[i] = initialAngles[i] * (0.28 + 0.72 * relax) + wave;
+    }
+
+    applyWrinkledMeshPose({
+      strips: fallingStrips,
+      pts,
+      progress: 1,
+      fromLeft,
+      tension: 0.25 * relax,
+      wrinklePhase: activeWrinklePhase,
+      wrinkleAmp: activeWrinkleAmp,
+      width,
+      height,
+      updateClips: false,
+      extraAngles: curAngles,
+      anchorLift: initialAnchorLift * relax,
+    });
+
+    wrap.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(1)}px) rotateZ(${roll.toFixed(2)}deg) rotateY(${yaw.toFixed(2)}deg) rotateX(${pitch.toFixed(2)}deg)`;
+
+    // Keep full opacity while visible; remove once physically fallen completely off-screen
+    if (elapsed > 2100) {
+      wrap.style.opacity = Math.max(0, 1 - (elapsed - 2100) / 450).toFixed(3);
+    }
+
+    const offScreen = y > exitBottomY || Math.abs(x) > exitSideX || elapsed > 2600;
+    if (!offScreen) {
       requestAnimationFrame(step);
     } else {
       wrap.remove();
@@ -656,64 +1064,78 @@ function spawnFallingSheet(
   requestAnimationFrame(step);
 }
 
-/* ---------- Tear State & Irreversible Partial-Tear Reset ---------- */
+/* ---------- Interactive State & Rip Animators ---------- */
 let dragging = false;
+let autoRipping = false;
 let startPtrX = 0;
 let startPtrY = 0;
-let curX = 0;
-let curY = 0;
-let curRz = 0;
-let curRx = 0;
-let curRy = 0;
 let lastY = 0;
 let lastX = 0;
 let lastTime = 0;
 let velY = 0;
 let velX = 0;
+
 let tearFromLeft = true;
 let maxTearProgress = 0;
 let dragStartTearProgress = 0;
 let directionLocked = false;
 let activeTearPts: TearPoint[] = [];
+let activeWrinklePhase = 0;
+let activeWrinkleAmp = 8.5;
+let lastTension = 0;
+let lastSeamAngles: number[] = new Array<number>(STRIP_COUNT).fill(0);
+let lastAnchorLift = 0;
 let lastHapticMilestone = 0;
+let settleRaf: number | null = null;
+
+function cancelSettleAnim() {
+  if (settleRaf !== null) {
+    cancelAnimationFrame(settleRaf);
+    settleRaf = null;
+  }
+}
+
+function showMeshLayer() {
+  if (!tearMeshEl || !pageTop || reducedMotion) return;
+  tearMeshEl.classList.add('is-visible');
+  pageTop.classList.add('is-mesh-active');
+}
+
+function hideMeshLayer() {
+  if (!tearMeshEl || !pageTop) return;
+  tearMeshEl.classList.remove('is-visible');
+  pageTop.classList.remove('is-mesh-active');
+  if (castShadowEl) castShadowEl.style.opacity = '0';
+}
 
 function resetActiveTearState() {
+  cancelSettleAnim();
   dragging = false;
+  autoRipping = false;
   maxTearProgress = 0;
   dragStartTearProgress = 0;
   directionLocked = false;
   activeTearPts = [];
+  lastTension = 0;
+  lastAnchorLift = 0;
+  lastSeamAngles = new Array<number>(STRIP_COUNT).fill(0);
   lastHapticMilestone = 0;
-  curX = 0;
-  curY = 0;
-  curRz = 0;
-  curRx = 0;
-  curRy = 0;
   stopContinuousTearAudio();
 
   if (activeStubEl) {
     activeStubEl.style.clipPath = 'polygon(0 0, 0 0, 0 0)';
   }
-  if (pageTop) {
-    pageTop.classList.remove('is-tearing', 'is-half-torn', 'is-snapping');
-    pageTop.style.transform = '';
-    pageTop.style.clipPath = '';
-    pageTop.style.setProperty('--tear-prog', '0');
-    pageTop.style.setProperty('--tear-crease', '20%');
-  }
+  hideMeshLayer();
 }
 
-function tearPage(
-  fromLeft = true,
-  pts = generateJaggedTear(fromLeft),
-  startX = 0,
-  startY = 16,
-  startRz = 0,
-  startRx = 8,
-  startRy = 0,
-  vx = 0,
-  vy = 4,
-  snapSoundIntensity = 1,
+function completeDetachment(
+  fromLeft: boolean,
+  pts: TearPoint[],
+  angles: number[],
+  anchorLift: number,
+  vx: number,
+  vy: number,
+  snapSoundIntensity: number,
 ) {
   stopContinuousTearAudio();
   if (snapSoundIntensity > 0) {
@@ -722,12 +1144,128 @@ function tearPage(
   if ('vibrate' in navigator) {
     navigator.vibrate(14);
   }
+
   addTornStub(pts);
-  spawnFallingSheet(pts, fromLeft, startX, startY, startRz, startRx, startRy, vx, vy);
+  spawnSeamlessFallingMesh(pts, fromLeft, angles, anchorLift, vx, vy);
   resetActiveTearState();
+
   dayOffset += 1;
   saveOffset();
   renderSheets();
+}
+
+// Smoothly zip-rip the remaining top edge (used for fast flicks & keyboard triggers so paper always visibly tears)
+function animateRipToDetach(fromLeft: boolean, startVx = 0, startVy = 4, soundIntensity = 0.85) {
+  if (autoRipping) return;
+  cancelSettleAnim();
+  dragging = false;
+  stopContinuousTearAudio();
+
+  if (reducedMotion || !stackEl) {
+    const pts = activeTearPts.length ? activeTearPts : generateJaggedTear(fromLeft);
+    completeDetachment(fromLeft, pts, new Array<number>(STRIP_COUNT).fill(0), 0, startVx, startVy, soundIntensity);
+    return;
+  }
+
+  autoRipping = true;
+  if (activeTearPts.length === 0) {
+    tearFromLeft = fromLeft;
+    activeTearPts = generateJaggedTear(fromLeft);
+    activeWrinklePhase = Math.random() * Math.PI * 2;
+    activeWrinkleAmp = 7.5 + Math.random() * 4.5;
+  }
+
+  showMeshLayer();
+  if (soundIntensity > 0) {
+    playPaperTear(soundIntensity);
+  }
+
+  const startProg = maxTearProgress;
+  const pts = activeTearPts;
+  const fl = tearFromLeft;
+  const duration = Math.max(95, (1 - startProg) * 210);
+  const rect = stackEl.getBoundingClientRect();
+  const width = rect.width || 360;
+  const height = rect.height || 490;
+  const t0 = performance.now();
+
+  function tick(now: number) {
+    const u = Math.min(1, (now - t0) / duration);
+    // Ease-in acceleration like a quick decisive paper tear
+    const eased = u * u * (2 - u);
+    const prog = startProg + (1 - startProg) * eased;
+    const tension = Math.min(1, 0.55 + eased * 0.45);
+    const anchorLift = Math.max(0, (prog - 0.82) / 0.18);
+
+    const angles = applyWrinkledMeshPose({
+      strips: meshStrips,
+      pts,
+      progress: prog,
+      fromLeft: fl,
+      tension,
+      wrinklePhase: activeWrinklePhase,
+      wrinkleAmp: activeWrinkleAmp,
+      width,
+      height,
+      updateClips: true,
+      anchorLift,
+    });
+
+    if (activeStubEl) {
+      activeStubEl.style.clipPath = buildActiveStubClip(pts, prog, fl);
+    }
+
+    if (u < 1) {
+      requestAnimationFrame(tick);
+    } else {
+      completeDetachment(fl, pts, angles, anchorLift, startVx, startVy, 0);
+    }
+  }
+
+  requestAnimationFrame(tick);
+}
+
+// Smoothly relax a partially torn flap when the user lets go before detaching
+function settlePartialTear() {
+  if (!stackEl) return;
+  cancelSettleAnim();
+  const rect = stackEl.getBoundingClientRect();
+  const width = rect.width || 360;
+  const height = rect.height || 490;
+  const startTension = lastTension;
+  const targetTension = Math.min(0.32, 0.08 + maxTearProgress * 0.25);
+  const startLift = lastAnchorLift;
+  const t0 = performance.now();
+  const dur = 260;
+
+  function step(now: number) {
+    const u = Math.min(1, (now - t0) / dur);
+    const ease = 1 - Math.pow(1 - u, 3);
+    lastTension = startTension + (targetTension - startTension) * ease;
+    lastAnchorLift = startLift * (1 - ease);
+
+    lastSeamAngles = applyWrinkledMeshPose({
+      strips: meshStrips,
+      pts: activeTearPts,
+      progress: maxTearProgress,
+      fromLeft: tearFromLeft,
+      tension: lastTension,
+      wrinklePhase: activeWrinklePhase,
+      wrinkleAmp: activeWrinkleAmp,
+      width,
+      height,
+      updateClips: false,
+      anchorLift: lastAnchorLift,
+    });
+
+    if (u < 1) {
+      settleRaf = requestAnimationFrame(step);
+    } else {
+      settleRaf = null;
+    }
+  }
+
+  settleRaf = requestAnimationFrame(step);
 }
 
 /* ---------- Pointer & Touch Tear Interaction ---------- */
@@ -738,10 +1276,10 @@ window.addEventListener('click', unlockAudio, { passive: true });
 
 if (pageTop) {
   pageTop.addEventListener('pointerdown', (e) => {
+    if (autoRipping) return;
     unlockAudio();
+    cancelSettleAnim();
     pageTop.setPointerCapture(e.pointerId);
-    pageTop.classList.remove('is-snapping');
-    pageTop.classList.add('is-tearing');
 
     dragging = true;
     startPtrX = e.clientX;
@@ -752,12 +1290,12 @@ if (pageTop) {
     velX = 0;
     velY = 0;
 
-    // If continuing from an existing partial tear, keep the original path & side
     if (!directionLocked || activeTearPts.length === 0) {
       const rect = pageTop.getBoundingClientRect();
       tearFromLeft = e.clientX - rect.left < rect.width * 0.5;
       activeTearPts = generateJaggedTear(tearFromLeft);
-      pageTop.style.transformOrigin = tearFromLeft ? '100% 0%' : '0% 0%';
+      activeWrinklePhase = Math.random() * Math.PI * 2;
+      activeWrinkleAmp = 7.5 + Math.random() * 4.5;
       maxTearProgress = 0;
       lastHapticMilestone = 0;
     }
@@ -766,17 +1304,15 @@ if (pageTop) {
   });
 
   pageTop.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (!dragging || autoRipping || !stackEl) return;
     const rawDx = e.clientX - startPtrX;
     const rawDy = Math.max(0, e.clientY - startPtrY);
 
-    // Only allow flipping tear side before the paper has actually started ripping
     if (!directionLocked && Math.abs(rawDx) > 12) {
       const nextFromLeft = rawDx > 0;
       if (nextFromLeft !== tearFromLeft) {
         tearFromLeft = nextFromLeft;
         activeTearPts = generateJaggedTear(tearFromLeft);
-        pageTop.style.transformOrigin = tearFromLeft ? '100% 0%' : '0% 0%';
       }
     }
 
@@ -790,9 +1326,9 @@ if (pageTop) {
 
     const directionalX = tearFromLeft ? Math.max(0, rawDx) : Math.max(0, -rawDx);
     const pullDist = Math.hypot(directionalX, rawDy * 0.85);
-    const dragProg = Math.min(1, dragStartTearProgress + pullDist / 205);
+    const dragProg = Math.min(1, dragStartTearProgress + pullDist / 215);
 
-    // Irreversible rip: pulling back never heals already torn fibers
+    // Irreversible rip: fibers stay torn even if finger moves back
     const prevMax = maxTearProgress;
     if (dragProg > maxTearProgress) {
       maxTearProgress = dragProg;
@@ -810,61 +1346,66 @@ if (pageTop) {
       }
     }
 
-    // Pinned-edge kinematics: untorn corner stays anchored until near full detachment
-    const dirSign = tearFromLeft ? 1 : -1;
-    const detachFactor = Math.pow(maxTearProgress, 3);
-    const tensionPull = Math.min(1, pullDist / 160);
+    if (maxTearProgress > 0.015) {
+      showMeshLayer();
+      const rect = stackEl.getBoundingClientRect();
+      const width = rect.width || 360;
+      const height = rect.height || 490;
 
-    curX = rawDx * (0.06 + detachFactor * 0.44);
-    curY = rawDy * (0.05 + detachFactor * 0.52) + maxTearProgress * 5;
-    // Negative rotateZ drops left side around top-right pivot; positive drops right side around top-left pivot
-    curRz = Math.max(-24, Math.min(24, -dirSign * (maxTearProgress * 15 + tensionPull * 4)));
-    curRx = Math.min(24, maxTearProgress * 11 + rawDy * 0.045);
-    // Positive rotateY peels left side toward viewer; negative peels right side toward viewer
-    curRy = Math.max(-28, Math.min(28, dirSign * (maxTearProgress * 17 + tensionPull * 5)));
+      // Tension responds to active pulling distance & velocity, tightening wrinkles under strain
+      const speedBoost = Math.min(0.35, Math.hypot(velX, velY) * 0.018);
+      lastTension = Math.min(1, Math.min(0.85, pullDist / 160) + speedBoost);
+      lastAnchorLift = Math.max(0, (maxTearProgress - 0.82) / 0.18);
 
-    pageTop.style.clipPath = buildSheetClip(activeTearPts, maxTearProgress, tearFromLeft);
-    pageTop.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, ${(maxTearProgress * 14).toFixed(1)}px) rotateZ(${curRz.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg) rotateX(${curRx.toFixed(2)}deg)`;
-    pageTop.style.setProperty('--tear-prog', maxTearProgress.toFixed(3));
-    pageTop.style.setProperty('--tear-angle', tearFromLeft ? '125deg' : '235deg');
-    pageTop.style.setProperty('--tear-crease', `${(18 + maxTearProgress * 58).toFixed(1)}%`);
+      lastSeamAngles = applyWrinkledMeshPose({
+        strips: meshStrips,
+        pts: activeTearPts,
+        progress: maxTearProgress,
+        fromLeft: tearFromLeft,
+        tension: lastTension,
+        wrinklePhase: activeWrinklePhase,
+        wrinkleAmp: activeWrinkleAmp,
+        width,
+        height,
+        updateClips: true,
+        anchorLift: lastAnchorLift,
+      });
 
-    if (activeStubEl) {
-      activeStubEl.style.clipPath = buildActiveStubClip(activeTearPts, maxTearProgress, tearFromLeft);
+      if (activeStubEl) {
+        activeStubEl.style.clipPath = buildActiveStubClip(activeTearPts, maxTearProgress, tearFromLeft);
+      }
     }
 
-    // Detach immediately when torn almost all the way through—no need to wait for pointerup
-    if (maxTearProgress >= 0.96) {
-      const pts = activeTearPts;
-      const fl = tearFromLeft;
-      tearPage(fl, pts, curX, curY, curRz, curRx, curRy, velX, velY, 0.55);
+    // Detach immediately when torn almost all the way through
+    if (maxTearProgress >= 0.95) {
+      completeDetachment(
+        tearFromLeft,
+        activeTearPts,
+        lastSeamAngles,
+        lastAnchorLift,
+        velX,
+        velY,
+        0.5,
+      );
     }
   });
 
   const endPull = () => {
-    if (!dragging) return;
+    if (!dragging || autoRipping) return;
     dragging = false;
     stopContinuousTearAudio();
-    pageTop.classList.remove('is-tearing');
 
-    const fastFlick = (Math.abs(velX) > 11 || velY > 11) && maxTearProgress > 0.25;
+    const fastFlick = (Math.abs(velX) > 10.5 || velY > 10.5) && maxTearProgress > 0.24;
     const shouldTear = maxTearProgress >= 0.68 || fastFlick;
 
     if (shouldTear) {
-      const pts = activeTearPts;
-      const fl = tearFromLeft;
-      const remaining = Math.max(0.45, 1 - maxTearProgress);
-      tearPage(fl, pts, curX, curY, curRz, curRx, curRy, velX, velY, remaining);
-    } else if (maxTearProgress > 0.04) {
-      // Leave the partially torn flap visibly drooping instead of healing it
-      const dirSign = tearFromLeft ? 1 : -1;
-      const droopRz = -dirSign * maxTearProgress * 4.5;
-      const droopRy = dirSign * maxTearProgress * 6.5;
-      pageTop.classList.add('is-snapping', 'is-half-torn');
-      pageTop.style.transform = `translate3d(0px, ${(maxTearProgress * 3).toFixed(1)}px, 4px) rotateZ(${droopRz.toFixed(2)}deg) rotateY(${droopRy.toFixed(2)}deg)`;
+      const remainingSound = Math.max(0.45, 1 - maxTearProgress);
+      animateRipToDetach(tearFromLeft, velX, velY, remainingSound);
+    } else if (maxTearProgress > 0.03) {
+      // Relax tension while leaving the wrinkled partially torn flap hanging
+      settlePartialTear();
     } else {
       resetActiveTearState();
-      pageTop.classList.add('is-snapping');
     }
   };
 
@@ -884,13 +1425,14 @@ window.addEventListener('keydown', (e) => {
   unlockAudio();
   if (e.key === 'ArrowRight') {
     e.preventDefault();
-    tearPage(true);
+    animateRipToDetach(true, 3.5, 4.5, 0.95);
   } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
-    tearPage(false);
+    animateRipToDetach(false, -3.5, 4.5, 0.95);
   } else if (e.key === 'ArrowDown' || e.code === 'Space') {
     e.preventDefault();
-    tearPage(Math.random() > 0.5);
+    const fl = Math.random() > 0.5;
+    animateRipToDetach(fl, fl ? 2.5 : -2.5, 5, 0.95);
   } else if (e.key.toLowerCase() === 'r' && dayOffset !== 0) {
     dayOffset = 0;
     saveOffset();
