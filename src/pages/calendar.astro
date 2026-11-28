@@ -1,5 +1,10 @@
 ---
 import '../styles/calendar.css';
+
+const sheets = [
+  { id: 'page-under', cls: 'cal-sheet page-under', hidden: true },
+  { id: 'page-top', cls: 'cal-sheet page-top', hidden: false },
+];
 ---
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -8,88 +13,122 @@ import '../styles/calendar.css';
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="color-scheme" content="dark" />
   <title>老黄历</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='22' fill='%23b32420'/></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='22' fill='%231f7a3d'/></svg>" />
 </head>
 <body>
   <div class="cal-ambient" aria-hidden="true"></div>
 
   <main class="cal-stage">
     <div class="cal-wrap" id="cal-wrap">
-      <div class="cal-clamp" aria-hidden="true">
-        <span class="rivet"></span>
-        <span class="rivet"></span>
-      </div>
+      <div class="cal-rolled-top" aria-hidden="true"></div>
 
       <div class="cal-stack" id="cal-stack">
-        <!-- Underlying next-day almanac sheet -->
-        <article class="cal-sheet page-under" id="page-under" aria-hidden="true">
-          <div class="sheet-perf"></div>
-          <div class="almanac-frame">
-            <div class="almanac-inner">
-              <div class="alm-head">
-                <span class="alm-gz-year" data-field="gzYear"></span>
-                <span class="alm-ym" data-field="ym"></span>
-                <span class="alm-wd" data-field="wd"></span>
-              </div>
-              <div class="alm-mid">
-                <div class="alm-side alm-left">
-                  <span data-field="lunar"></span>
-                </div>
-                <div class="alm-center">
-                  <span class="alm-day" data-field="day"></span>
-                </div>
-                <div class="alm-side alm-right">
-                  <span data-field="gzDay"></span>
-                </div>
-              </div>
-              <div class="alm-foot">
-                <div class="alm-row">
-                  <span class="alm-badge yi">宜</span>
-                  <span class="alm-items" data-field="yi"></span>
-                </div>
-                <div class="alm-row">
-                  <span class="alm-badge ji">忌</span>
-                  <span class="alm-items" data-field="ji"></span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </article>
+        {sheets.map((s) => (
+          <article
+            class={s.cls}
+            id={s.id}
+            aria-hidden={s.hidden ? 'true' : undefined}
+            tabindex={s.hidden ? undefined : 0}
+            aria-label={s.hidden ? undefined : '老黄历，向下拉动撕下今日'}
+          >
+            <div class="sheet-perf"></div>
 
-        <!-- Active tearable top almanac sheet -->
-        <article class="cal-sheet page-top" id="page-top" tabindex="0" aria-label="老黄历，向下拉动撕下今日">
-          <div class="sheet-perf"></div>
-          <div class="almanac-frame">
-            <div class="almanac-inner">
-              <div class="alm-head">
-                <span class="alm-gz-year" data-field="gzYear"></span>
-                <span class="alm-ym" data-field="ym"></span>
-                <span class="alm-wd" data-field="wd"></span>
+            <div class="sheet-content">
+              <!-- Top metadata row -->
+              <div class="top-meta">
+                <span data-field="ymTop"></span>
+                <span data-field="doyTop"></span>
               </div>
-              <div class="alm-mid">
-                <div class="alm-side alm-left">
-                  <span data-field="lunar"></span>
+
+              <!-- Hero: Xiehouyu | Giant Number | Zhuge Zeri -->
+              <div class="hero-row">
+                <div class="v-note left" data-field="xiehouyu"></div>
+                <div class="big-num" data-field="dayNum"></div>
+                <div class="v-note right" data-field="zeri"></div>
+              </div>
+
+              <!-- Middle Banner: CN Day | Scroll Solar Term | Weekday -->
+              <div class="mid-banner">
+                <div class="mid-left">
+                  <div class="mid-cn-day" data-field="cnDay"></div>
+                  <div class="mid-lunar" data-field="lunarFull"></div>
                 </div>
-                <div class="alm-center">
-                  <span class="alm-day" data-field="day"></span>
+                <div class="mid-scroll">
+                  <span data-field="solarTerm"></span>
                 </div>
-                <div class="alm-side alm-right">
-                  <span data-field="gzDay"></span>
+                <div class="mid-right">
+                  <div class="mid-wd" data-field="wdCN"></div>
+                  <div class="mid-wd-en" data-field="wdEN"></div>
                 </div>
               </div>
-              <div class="alm-foot">
-                <div class="alm-row">
-                  <span class="alm-badge yi">宜</span>
-                  <span class="alm-items" data-field="yi"></span>
+
+              <!-- Dense Almanac Table with Couplets & Meander Frame -->
+              <div class="alm-box">
+                <div class="couplet left" data-field="coupletL"></div>
+
+                <div class="alm-grid">
+                  <!-- Row 1: 12 Hours Luck Strip -->
+                  <div class="hours-row">
+                    <div class="hours-label">
+                      <span>时辰</span>
+                      <span>吉凶</span>
+                    </div>
+                    <div class="hours-cells" data-field="hours"></div>
+                  </div>
+
+                  <!-- Row 2: 3 Columns -->
+                  <div class="cols-3">
+                    <!-- Col 1: Yi & Guiren -->
+                    <div class="col-box">
+                      <div class="oval-pill">宜</div>
+                      <div class="yi-list" data-field="yi"></div>
+                      <div class="solid-bar">本日贵人时</div>
+                      <div class="guiren-val" data-field="guiren"></div>
+                    </div>
+
+                    <!-- Col 2: Jishen & Nayin/Xiu/Shen -->
+                    <div class="col-box mid-col">
+                      <div class="sub-split">
+                        <div class="sub-pane">
+                          <div class="solid-bar">吉神方位</div>
+                          <div class="jishen-list" data-field="jishen"></div>
+                        </div>
+                        <div class="sub-pane">
+                          <div class="nayin-list" data-field="nayin"></div>
+                        </div>
+                      </div>
+                      <div class="chong-bar" data-field="chong"></div>
+                    </div>
+
+                    <!-- Col 3: Ji & Bazi -->
+                    <div class="col-box">
+                      <div class="oval-pill">忌</div>
+                      <div class="ji-list" data-field="ji"></div>
+                      <div class="bazi-box">
+                        <span class="bazi-tag">今日<br />八字</span>
+                        <span class="bazi-val" data-field="bazi"></span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Row 3: Dream & Lucky Numbers -->
+                  <div class="dream-row">
+                    <span class="dream-text" data-field="dream"></span>
+                    <span class="lucky-text" data-field="lucky"></span>
+                  </div>
                 </div>
-                <div class="alm-row">
-                  <span class="alm-badge ji">忌</span>
-                  <span class="alm-items" data-field="ji"></span>
-                </div>
+
+                <div class="couplet right" data-field="coupletR"></div>
+              </div>
+
+              <!-- Footer Solid Bar -->
+              <div class="alm-footer">
+                <span class="footer-brand">正宗老黄历</span>
+                <span class="footer-tide" data-field="tide"></span>
               </div>
             </div>
-          </div>
-        </article>
+          </article>
+        ))}
       </div>
     </div>
 
