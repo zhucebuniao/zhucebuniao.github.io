@@ -69,21 +69,27 @@ const SOLAR_TERMS: Array<[number, number, string]> = [
 
 const stackEl = document.getElementById('cal-stack');
 const stubsEl = document.getElementById('torn-stubs');
+const activeStubEl = document.getElementById('active-stub');
 const pageTop = document.getElementById('page-top');
 const pageUnder = document.getElementById('page-under');
 const todayBtn = document.getElementById('today-btn') as HTMLButtonElement | null;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface TearPoint {
-  x: number;
-  y: number;
+  x: number; // 0..100 (%)
+  y: number; // px from top
 }
 
-/* ---------- Mobile-Ready Web Audio Rough Paper Tear Synthesizer ---------- */
+/* ---------- Mobile-Ready Continuous Web Audio Paper Tear Engine ---------- */
 let audioCtx: AudioContext | null = null;
 let masterNode: AudioNode | null = null;
 let noiseBuffer: AudioBuffer | null = null;
 let audioUnlocked = false;
+
+let tearSrc: AudioBufferSourceNode | null = null;
+let tearFilter: BiquadFilterNode | null = null;
+let tearGain: GainNode | null = null;
+let tearAudioIdleTimer: number | null = null;
 
 function initAudio(): AudioContext | null {
   try {
@@ -100,10 +106,18 @@ function initAudio(): AudioContext | null {
       masterNode = comp;
     }
     if (!noiseBuffer) {
-      const len = Math.floor(audioCtx.sampleRate * 0.5);
+      const len = Math.floor(audioCtx.sampleRate * 1.2);
       noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      // Lightly shaped pink-ish roughness for newsprint fiber grain
+      let b0 = 0;
+      let b1 = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.72 * b0 + white * 0.28;
+        b1 = 0.45 * b1 + white * 0.55;
+        data[i] = Math.max(-1, Math.min(1, (white * 0.55 + b0 * 0.25 + b1 * 0.2) * 1.15));
+      }
     }
     return audioCtx;
   } catch {
@@ -146,81 +160,213 @@ function withAudio(fn: (ac: AudioContext, dest: AudioNode) => void) {
   }
 }
 
-function playFiberTick() {
+function startContinuousTearAudio() {
   withAudio((ac, dest) => {
     if (!noiseBuffer) return;
-    const now = ac.currentTime;
+    stopContinuousTearAudio();
+
     const src = ac.createBufferSource();
     src.buffer = noiseBuffer;
+    src.loop = true;
+
     const filter = ac.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 1900 + Math.random() * 900;
-    filter.Q.value = 1.9;
-    const gain = ac.createGain();
-    gain.gain.setValueAtTime(0.11, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(dest);
-    src.start(now, Math.random() * 0.15);
-    src.stop(now + 0.048);
-  });
-}
-
-function playPaperTear() {
-  withAudio((ac, dest) => {
-    if (!noiseBuffer) return;
-    const now = ac.currentTime;
-
-    // Rough cheap-paper rip: lower center frequency + jagged amplitude flutter
-    const src = ac.createBufferSource();
-    src.buffer = noiseBuffer;
-    const filter = ac.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1150, now);
-    filter.frequency.exponentialRampToValueAtTime(2800, now + 0.12);
-    filter.frequency.exponentialRampToValueAtTime(1400, now + 0.28);
-    filter.Q.value = 1.1;
+    filter.frequency.value = 1550;
+    filter.Q.value = 1.35;
 
     const gain = ac.createGain();
-    gain.gain.setValueAtTime(0.02, now);
-    gain.gain.linearRampToValueAtTime(0.34, now + 0.035);
-    gain.gain.linearRampToValueAtTime(0.18, now + 0.12);
-    gain.gain.linearRampToValueAtTime(0.28, now + 0.18);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    gain.gain.setValueAtTime(0.0001, ac.currentTime);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(dest);
-    src.start(now);
-    src.stop(now + 0.34);
+    src.start(ac.currentTime, Math.random() * 0.5);
+
+    tearSrc = src;
+    tearFilter = filter;
+    tearGain = gain;
   });
 }
 
-/* ---------- Jagged Tear Geometry ---------- */
+function silenceContinuousTearAudio() {
+  if (tearAudioIdleTimer !== null) {
+    window.clearTimeout(tearAudioIdleTimer);
+    tearAudioIdleTimer = null;
+  }
+  if (audioCtx && tearGain) {
+    tearGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.02);
+  }
+}
+
+function updateContinuousTearAudio(deltaTear: number, dt: number) {
+  if (!audioCtx || !tearGain || !tearFilter) return;
+  const now = audioCtx.currentTime;
+
+  if (tearAudioIdleTimer !== null) {
+    window.clearTimeout(tearAudioIdleTimer);
+    tearAudioIdleTimer = null;
+  }
+
+  if (deltaTear > 0.0006) {
+    const speed = deltaTear / Math.max(8, dt); // progress per ms
+    const targetGain = Math.min(0.44, 0.055 + speed * 44);
+    const targetFreq = Math.min(3700, 1250 + speed * 27000 + (Math.random() - 0.5) * 380);
+    tearGain.gain.setTargetAtTime(targetGain, now, 0.014);
+    tearFilter.frequency.setTargetAtTime(targetFreq, now, 0.018);
+
+    // Immediately mute if finger pauses mid-tear
+    tearAudioIdleTimer = window.setTimeout(() => {
+      silenceContinuousTearAudio();
+    }, 55);
+  } else {
+    tearGain.gain.setTargetAtTime(0.0001, now, 0.022);
+  }
+}
+
+function stopContinuousTearAudio() {
+  silenceContinuousTearAudio();
+  if (tearSrc) {
+    const srcToStop = tearSrc;
+    tearSrc = null;
+    try {
+      srcToStop.stop(audioCtx ? audioCtx.currentTime + 0.05 : 0);
+    } catch {
+      // Ignore already stopped source
+    }
+  }
+  tearFilter = null;
+  tearGain = null;
+}
+
+function playPaperTear(intensity = 1) {
+  withAudio((ac, dest) => {
+    if (!noiseBuffer) return;
+    const now = ac.currentTime;
+    const dur = intensity < 0.7 ? 0.16 : 0.32;
+
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuffer;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1200, now);
+    filter.frequency.exponentialRampToValueAtTime(3000, now + dur * 0.42);
+    filter.frequency.exponentialRampToValueAtTime(1450, now + dur);
+    filter.Q.value = 1.15;
+
+    const gain = ac.createGain();
+    const peak = 0.34 * intensity;
+    gain.gain.setValueAtTime(0.015, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.03);
+    gain.gain.linearRampToValueAtTime(peak * 0.55, now + dur * 0.45);
+    gain.gain.linearRampToValueAtTime(peak * 0.82, now + dur * 0.62);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    src.start(now, Math.random() * 0.35);
+    src.stop(now + dur + 0.02);
+  });
+}
+
+/* ---------- Jagged Tear Geometry & Sub-Pixel Interlocking Clips ---------- */
 function generateJaggedTear(fromLeft: boolean): TearPoint[] {
-  const segments = 16;
+  const segments = 24;
   const pts: TearPoint[] = [];
-  // Cheap thin paper tends to drift slightly downward/crooked toward the end
-  const driftBias = 4 + Math.random() * 7;
+  // ~25% chance the cheap thin paper snags and drifts deeper near the trailing edge
+  const snagCorner = Math.random() < 0.25;
+  const driftBias = snagCorner ? 22 + Math.random() * 20 : 3 + Math.random() * 6;
 
   for (let i = 0; i <= segments; i++) {
     const x = (i / segments) * 100;
     const prog = fromLeft ? i / segments : 1 - i / segments;
-    const jitter = (Math.random() - 0.38) * 9;
-    const y = Math.max(5, Math.min(25, 9 + prog * driftBias + jitter));
+    const endCurve =
+      snagCorner && prog > 0.62
+        ? Math.pow((prog - 0.62) / 0.38, 1.75) * driftBias
+        : prog * (snagCorner ? 6 : driftBias);
+    const jitter = (Math.random() - 0.42) * 6.5;
+    const y = Math.max(5, Math.min(58, 9 + endCurve + jitter));
     pts.push({ x, y });
   }
   return pts;
 }
 
+function sampleTearY(pts: TearPoint[], x: number): number {
+  if (pts.length === 0) return 9;
+  if (x <= pts[0].x) return pts[0].y;
+  const last = pts[pts.length - 1];
+  if (x >= last.x) return last.y;
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    if (x >= a.x && x <= b.x) {
+      const t = b.x === a.x ? 0 : (x - a.x) / (b.x - a.x);
+      return a.y + (b.y - a.y) * t;
+    }
+  }
+  return 9;
+}
+
 function buildSheetClip(pts: TearPoint[], progress: number, fromLeft: boolean): string {
-  const topCoords = pts.map((p) => {
-    const pProg = fromLeft ? p.x / 100 : (100 - p.x) / 100;
-    const y = pProg <= progress ? p.y : 9;
-    return `${p.x.toFixed(1)}% ${y.toFixed(1)}px`;
-  });
-  return `polygon(${topCoords.join(', ')}, 100% 100%, 0% 100%)`;
+  if (progress <= 0.002) return '';
+  if (progress >= 0.999) {
+    const edge = pts.map((p) => `${p.x.toFixed(1)}% ${p.y.toFixed(1)}px`);
+    return `polygon(${edge.join(', ')}, 100% 100%, 0% 100%)`;
+  }
+
+  const cutX = fromLeft ? progress * 100 : (1 - progress) * 100;
+  const cutY = sampleTearY(pts, cutX);
+  const coords: string[] = [];
+
+  if (fromLeft) {
+    for (const p of pts) {
+      if (p.x < cutX) coords.push(`${p.x.toFixed(1)}% ${p.y.toFixed(1)}px`);
+    }
+    coords.push(`${cutX.toFixed(1)}% ${cutY.toFixed(1)}px`);
+    coords.push(`${cutX.toFixed(1)}% 0px`);
+    coords.push('100% 0px');
+  } else {
+    coords.push('0% 0px');
+    coords.push(`${cutX.toFixed(1)}% 0px`);
+    coords.push(`${cutX.toFixed(1)}% ${cutY.toFixed(1)}px`);
+    for (const p of pts) {
+      if (p.x > cutX) coords.push(`${p.x.toFixed(1)}% ${p.y.toFixed(1)}px`);
+    }
+  }
+
+  return `polygon(${coords.join(', ')}, 100% 100%, 0% 100%)`;
+}
+
+// Horizontally mirrored clip so the rotated back face aligns identically in 3D space
+function buildMirroredFullSheetClip(pts: TearPoint[]): string {
+  const mirrored = pts
+    .slice()
+    .reverse()
+    .map((p) => `${(100 - p.x).toFixed(1)}% ${p.y.toFixed(1)}px`);
+  return `polygon(${mirrored.join(', ')}, 100% 100%, 0% 100%)`;
+}
+
+function buildActiveStubClip(pts: TearPoint[], progress: number, fromLeft: boolean): string {
+  if (progress <= 0.005) return 'polygon(0 0, 0 0, 0 0)';
+  const cutX = fromLeft ? progress * 100 : (1 - progress) * 100;
+  const cutY = sampleTearY(pts, cutX);
+
+  if (fromLeft) {
+    const torn = pts
+      .filter((p) => p.x < cutX)
+      .reverse()
+      .map((p) => `${p.x.toFixed(1)}% ${p.y.toFixed(1)}px`);
+    const bottomEdge = [`${cutX.toFixed(1)}% ${cutY.toFixed(1)}px`, ...torn];
+    return `polygon(0% 0%, ${cutX.toFixed(1)}% 0%, ${bottomEdge.join(', ')})`;
+  } else {
+    const torn = pts
+      .filter((p) => p.x > cutX)
+      .reverse()
+      .map((p) => `${p.x.toFixed(1)}% ${p.y.toFixed(1)}px`);
+    const bottomEdge = [...torn, `${cutX.toFixed(1)}% ${cutY.toFixed(1)}px`];
+    return `polygon(${cutX.toFixed(1)}% 0%, 100% 0%, ${bottomEdge.join(', ')})`;
+  }
 }
 
 function buildStubClip(pts: TearPoint[]): string {
@@ -236,8 +382,12 @@ function addTornStub(pts: TearPoint[]) {
   const stub = document.createElement('div');
   stub.className = 'torn-stub';
   stub.style.clipPath = buildStubClip(pts);
+  const curlDeg = 6 + Math.random() * 18;
+  const bright = (0.93 + Math.random() * 0.09).toFixed(2);
+  stub.style.transform = `rotateX(${curlDeg.toFixed(1)}deg)`;
+  stub.style.filter = `brightness(${bright}) drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.25))`;
   stubsEl.appendChild(stub);
-  while (stubsEl.children.length > 5) {
+  while (stubsEl.children.length > 12) {
     stubsEl.firstElementChild?.remove();
   }
 }
@@ -399,7 +549,7 @@ function fillSheet(el: HTMLElement | null, date: Date) {
   set('tide', `涨潮 ${h1}:${m1} · 落潮 ${h2}:${m2}`);
 }
 
-/* ---------- State & Thin-Paper Flutter Physics ---------- */
+/* ---------- State & Double-Sided Thin-Paper Flutter Physics ---------- */
 let dayOffset = 0;
 try {
   const saved = Number(localStorage.getItem(STORAGE_KEY));
@@ -436,23 +586,41 @@ function spawnFallingSheet(
   vy: number,
 ) {
   if (!stackEl || !pageTop || reducedMotion) return;
-  const clone = pageTop.cloneNode(true) as HTMLElement;
-  clone.removeAttribute('id');
-  clone.removeAttribute('tabindex');
-  clone.classList.remove('page-top', 'is-snapping');
-  clone.classList.add('page-falling');
-  clone.style.clipPath = buildSheetClip(pts, 1, fromLeft);
-  stackEl.appendChild(clone);
 
+  const wrap = document.createElement('div');
+  wrap.className = 'falling-sheet-wrap';
+
+  // Front face
+  const front = pageTop.cloneNode(true) as HTMLElement;
+  front.removeAttribute('id');
+  front.removeAttribute('tabindex');
+  front.classList.remove('page-top', 'is-snapping', 'is-tearing', 'is-half-torn');
+  front.classList.add('falling-face-front');
+  front.style.transform = '';
+  front.style.opacity = '1';
+  front.style.clipPath = buildSheetClip(pts, 1, fromLeft);
+
+  // Translucent ink-bled back face
+  const back = front.cloneNode(true) as HTMLElement;
+  back.classList.remove('falling-face-front');
+  back.classList.add('falling-face-back');
+  back.style.clipPath = buildMirroredFullSheetClip(pts);
+
+  wrap.appendChild(front);
+  wrap.appendChild(back);
+  stackEl.appendChild(wrap);
+
+  const dirSign = fromLeft ? 1 : -1;
   let x = startX;
   let y = startY;
   let rz = startRz;
   let rx = startRx;
   let ry = startRy;
-  let velX = vx * 0.72 + (fromLeft ? 2.5 : -2.5);
-  let velY = Math.max(2.2, vy * 0.55);
-  const vrZ = (fromLeft ? 1 : -1) * (1.4 + Math.random() * 1.4);
-  const vrY = (fromLeft ? -1 : 1) * (1.8 + Math.random() * 1.5);
+  let velX = vx * 0.65 + dirSign * 2.4;
+  let velY = Math.max(1.8, vy * 0.45);
+  const vrZ = -dirSign * (1.1 + Math.random() * 1.4);
+  // Strong enough Y-spin to flip the thin paper and show the ink-bled back mid-air
+  const vrY = dirSign * (3.2 + Math.random() * 2.2);
   let alpha = 1;
   let elapsed = 0;
   let last = performance.now();
@@ -463,58 +631,32 @@ function spawnFallingSheet(
     const f = dt / 16;
     elapsed += dt;
 
-    // Thin-paper aerodynamics: light gravity, strong air drag, gentle sinusoidal flutter
-    velY = Math.min(13, velY + 0.42 * f);
-    velX *= 0.965;
-    const flutter = Math.sin(elapsed * 0.011) * 1.35;
-    x += (velX + flutter) * f;
+    // Thin-paper aerodynamics: gentle gravity, air drag, and swaying flutter
+    const flutterPhase = elapsed * 0.0095;
+    velY = Math.min(11.5, velY + (0.34 + Math.abs(Math.cos(flutterPhase)) * 0.14) * f);
+    velX *= 0.962;
+    const flutterX = Math.sin(flutterPhase) * 1.85;
+    x += (velX + flutterX) * f;
     y += velY * f;
-    rz += vrZ * f;
+    rz += (vrZ + Math.cos(flutterPhase) * 0.65) * f;
     ry += vrY * f;
-    rx = Math.min(48, rx + 0.9 * f);
-    alpha = Math.max(0, 1 - Math.max(0, (elapsed - 280) / 480));
+    rx = Math.min(54, rx + 0.72 * f);
+    alpha = Math.max(0, 1 - Math.max(0, (elapsed - 420) / 520));
 
-    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 24px) rotateZ(${rz.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
-    clone.style.opacity = alpha.toFixed(3);
+    wrap.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 28px) rotateZ(${rz.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
+    wrap.style.opacity = alpha.toFixed(3);
 
-    if (alpha > 0.01 && elapsed < 820) {
+    if (alpha > 0.01 && elapsed < 960) {
       requestAnimationFrame(step);
     } else {
-      clone.remove();
+      wrap.remove();
     }
   }
 
   requestAnimationFrame(step);
 }
 
-function tearPage(
-  fromLeft = true,
-  pts = generateJaggedTear(fromLeft),
-  startX = 0,
-  startY = 16,
-  startRz = 0,
-  startRx = 8,
-  startRy = 0,
-  vx = 0,
-  vy = 4,
-) {
-  playPaperTear();
-  if ('vibrate' in navigator) {
-    navigator.vibrate(12);
-  }
-  addTornStub(pts);
-  spawnFallingSheet(pts, fromLeft, startX, startY, startRz, startRx, startRy, vx, vy);
-  dayOffset += 1;
-  saveOffset();
-  renderSheets();
-}
-
-/* ---------- Left / Right Reality Tear Interaction ---------- */
-window.addEventListener('touchstart', unlockAudio, { passive: true });
-window.addEventListener('touchend', unlockAudio, { passive: true });
-window.addEventListener('pointerdown', unlockAudio, { passive: true });
-window.addEventListener('click', unlockAudio, { passive: true });
-
+/* ---------- Tear State & Irreversible Partial-Tear Reset ---------- */
 let dragging = false;
 let startPtrX = 0;
 let startPtrY = 0;
@@ -529,36 +671,98 @@ let lastTime = 0;
 let velY = 0;
 let velX = 0;
 let tearFromLeft = true;
-let tearProgress = 0;
+let maxTearProgress = 0;
+let dragStartTearProgress = 0;
+let directionLocked = false;
 let activeTearPts: TearPoint[] = [];
-let lastNotch = 0;
+let lastHapticMilestone = 0;
+
+function resetActiveTearState() {
+  dragging = false;
+  maxTearProgress = 0;
+  dragStartTearProgress = 0;
+  directionLocked = false;
+  activeTearPts = [];
+  lastHapticMilestone = 0;
+  curX = 0;
+  curY = 0;
+  curRz = 0;
+  curRx = 0;
+  curRy = 0;
+  stopContinuousTearAudio();
+
+  if (activeStubEl) {
+    activeStubEl.style.clipPath = 'polygon(0 0, 0 0, 0 0)';
+  }
+  if (pageTop) {
+    pageTop.classList.remove('is-tearing', 'is-half-torn', 'is-snapping');
+    pageTop.style.transform = '';
+    pageTop.style.clipPath = '';
+    pageTop.style.setProperty('--tear-prog', '0');
+    pageTop.style.setProperty('--tear-crease', '20%');
+  }
+}
+
+function tearPage(
+  fromLeft = true,
+  pts = generateJaggedTear(fromLeft),
+  startX = 0,
+  startY = 16,
+  startRz = 0,
+  startRx = 8,
+  startRy = 0,
+  vx = 0,
+  vy = 4,
+  snapSoundIntensity = 1,
+) {
+  stopContinuousTearAudio();
+  if (snapSoundIntensity > 0) {
+    playPaperTear(snapSoundIntensity);
+  }
+  if ('vibrate' in navigator) {
+    navigator.vibrate(14);
+  }
+  addTornStub(pts);
+  spawnFallingSheet(pts, fromLeft, startX, startY, startRz, startRx, startRy, vx, vy);
+  resetActiveTearState();
+  dayOffset += 1;
+  saveOffset();
+  renderSheets();
+}
+
+/* ---------- Pointer & Touch Tear Interaction ---------- */
+window.addEventListener('touchstart', unlockAudio, { passive: true });
+window.addEventListener('touchend', unlockAudio, { passive: true });
+window.addEventListener('pointerdown', unlockAudio, { passive: true });
+window.addEventListener('click', unlockAudio, { passive: true });
 
 if (pageTop) {
   pageTop.addEventListener('pointerdown', (e) => {
     unlockAudio();
     pageTop.setPointerCapture(e.pointerId);
     pageTop.classList.remove('is-snapping');
+    pageTop.classList.add('is-tearing');
+
     dragging = true;
     startPtrX = e.clientX;
     startPtrY = e.clientY;
     lastX = e.clientX;
     lastY = e.clientY;
     lastTime = performance.now();
-
-    const rect = pageTop.getBoundingClientRect();
-    tearFromLeft = e.clientX - rect.left < rect.width * 0.5;
-    activeTearPts = generateJaggedTear(tearFromLeft);
-    pageTop.style.transformOrigin = tearFromLeft ? '100% 0%' : '0% 0%';
-
-    curX = 0;
-    curY = 0;
-    curRz = 0;
-    curRx = 0;
-    curRy = 0;
     velX = 0;
     velY = 0;
-    tearProgress = 0;
-    lastNotch = 0;
+
+    // If continuing from an existing partial tear, keep the original path & side
+    if (!directionLocked || activeTearPts.length === 0) {
+      const rect = pageTop.getBoundingClientRect();
+      tearFromLeft = e.clientX - rect.left < rect.width * 0.5;
+      activeTearPts = generateJaggedTear(tearFromLeft);
+      pageTop.style.transformOrigin = tearFromLeft ? '100% 0%' : '0% 0%';
+      maxTearProgress = 0;
+      lastHapticMilestone = 0;
+    }
+    dragStartTearProgress = maxTearProgress;
+    startContinuousTearAudio();
   });
 
   pageTop.addEventListener('pointermove', (e) => {
@@ -566,8 +770,8 @@ if (pageTop) {
     const rawDx = e.clientX - startPtrX;
     const rawDy = Math.max(0, e.clientY - startPtrY);
 
-    // Lock tear side to horizontal pull direction once clear
-    if (Math.abs(rawDx) > 14) {
+    // Only allow flipping tear side before the paper has actually started ripping
+    if (!directionLocked && Math.abs(rawDx) > 12) {
       const nextFromLeft = rawDx > 0;
       if (nextFromLeft !== tearFromLeft) {
         tearFromLeft = nextFromLeft;
@@ -585,47 +789,82 @@ if (pageTop) {
     lastTime = now;
 
     const directionalX = tearFromLeft ? Math.max(0, rawDx) : Math.max(0, -rawDx);
-    const pullDist = Math.hypot(directionalX, rawDy * 0.9);
-    tearProgress = Math.min(1, pullDist / 165);
+    const pullDist = Math.hypot(directionalX, rawDy * 0.85);
+    const dragProg = Math.min(1, dragStartTearProgress + pullDist / 205);
 
-    curX = rawDx * 0.52;
-    curY = rawDy * 0.58 + tearProgress * 12;
-    curRz = Math.max(-18, Math.min(18, rawDx * 0.085));
-    curRx = Math.min(20, tearProgress * 16);
-    curRy = Math.max(-22, Math.min(22, -rawDx * 0.09));
+    // Irreversible rip: pulling back never heals already torn fibers
+    const prevMax = maxTearProgress;
+    if (dragProg > maxTearProgress) {
+      maxTearProgress = dragProg;
+      if (maxTearProgress > 0.04) directionLocked = true;
+    }
+    const deltaTear = maxTearProgress - prevMax;
 
-    pageTop.style.clipPath = buildSheetClip(activeTearPts, tearProgress, tearFromLeft);
-    pageTop.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 10px) rotateZ(${curRz.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg) rotateX(${curRx.toFixed(2)}deg)`;
+    // Continuous velocity-driven paper rip SFX + subtle fiber-snap haptics
+    updateContinuousTearAudio(deltaTear, dt);
+    const hapticStep = Math.floor(maxTearProgress * 8);
+    if (hapticStep > lastHapticMilestone && hapticStep < 8) {
+      lastHapticMilestone = hapticStep;
+      if ('vibrate' in navigator) {
+        navigator.vibrate(4);
+      }
+    }
 
-    const notch = Math.floor(tearProgress * 5);
-    if (notch > lastNotch && notch <= 4) {
-      lastNotch = notch;
-      playFiberTick();
+    // Pinned-edge kinematics: untorn corner stays anchored until near full detachment
+    const dirSign = tearFromLeft ? 1 : -1;
+    const detachFactor = Math.pow(maxTearProgress, 3);
+    const tensionPull = Math.min(1, pullDist / 160);
+
+    curX = rawDx * (0.06 + detachFactor * 0.44);
+    curY = rawDy * (0.05 + detachFactor * 0.52) + maxTearProgress * 5;
+    // Negative rotateZ drops left side around top-right pivot; positive drops right side around top-left pivot
+    curRz = Math.max(-24, Math.min(24, -dirSign * (maxTearProgress * 15 + tensionPull * 4)));
+    curRx = Math.min(24, maxTearProgress * 11 + rawDy * 0.045);
+    // Positive rotateY peels left side toward viewer; negative peels right side toward viewer
+    curRy = Math.max(-28, Math.min(28, dirSign * (maxTearProgress * 17 + tensionPull * 5)));
+
+    pageTop.style.clipPath = buildSheetClip(activeTearPts, maxTearProgress, tearFromLeft);
+    pageTop.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, ${(maxTearProgress * 14).toFixed(1)}px) rotateZ(${curRz.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg) rotateX(${curRx.toFixed(2)}deg)`;
+    pageTop.style.setProperty('--tear-prog', maxTearProgress.toFixed(3));
+    pageTop.style.setProperty('--tear-angle', tearFromLeft ? '125deg' : '235deg');
+    pageTop.style.setProperty('--tear-crease', `${(18 + maxTearProgress * 58).toFixed(1)}%`);
+
+    if (activeStubEl) {
+      activeStubEl.style.clipPath = buildActiveStubClip(activeTearPts, maxTearProgress, tearFromLeft);
+    }
+
+    // Detach immediately when torn almost all the way through—no need to wait for pointerup
+    if (maxTearProgress >= 0.96) {
+      const pts = activeTearPts;
+      const fl = tearFromLeft;
+      tearPage(fl, pts, curX, curY, curRz, curRx, curRy, velX, velY, 0.55);
     }
   });
 
   const endPull = () => {
     if (!dragging) return;
     dragging = false;
+    stopContinuousTearAudio();
+    pageTop.classList.remove('is-tearing');
 
-    const fastFlick = (Math.abs(velX) > 11 || velY > 11) && tearProgress > 0.22;
-    const shouldTear = tearProgress >= 0.62 || fastFlick;
+    const fastFlick = (Math.abs(velX) > 11 || velY > 11) && maxTearProgress > 0.25;
+    const shouldTear = maxTearProgress >= 0.68 || fastFlick;
 
     if (shouldTear) {
-      const sx = curX;
-      const sy = curY;
-      const srz = curRz;
-      const srx = curRx;
-      const sry = curRy;
       const pts = activeTearPts;
       const fl = tearFromLeft;
-      pageTop.style.transform = '';
-      pageTop.style.clipPath = '';
-      tearPage(fl, pts, sx, sy, srz, srx, sry, velX, velY);
+      const remaining = Math.max(0.45, 1 - maxTearProgress);
+      tearPage(fl, pts, curX, curY, curRz, curRx, curRy, velX, velY, remaining);
+    } else if (maxTearProgress > 0.04) {
+      // Leave the partially torn flap visibly drooping instead of healing it
+      const dirSign = tearFromLeft ? 1 : -1;
+      const droopRz = -dirSign * maxTearProgress * 4.5;
+      const droopRy = dirSign * maxTearProgress * 6.5;
+      pageTop.classList.add('is-snapping', 'is-half-torn');
+      pageTop.style.transform = `translate3d(0px, ${(maxTearProgress * 3).toFixed(1)}px, 4px) rotateZ(${droopRz.toFixed(2)}deg) rotateY(${droopRy.toFixed(2)}deg)`;
     } else {
+      resetActiveTearState();
       pageTop.classList.add('is-snapping');
-      pageTop.style.transform = '';
-      pageTop.style.clipPath = '';
     }
   };
 
@@ -637,6 +876,7 @@ todayBtn?.addEventListener('click', () => {
   dayOffset = 0;
   saveOffset();
   if (stubsEl) stubsEl.innerHTML = '';
+  resetActiveTearState();
   renderSheets();
 });
 
@@ -655,6 +895,7 @@ window.addEventListener('keydown', (e) => {
     dayOffset = 0;
     saveOffset();
     if (stubsEl) stubsEl.innerHTML = '';
+    resetActiveTearState();
     renderSheets();
   }
 });
