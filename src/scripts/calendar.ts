@@ -2,7 +2,7 @@ const STORAGE_KEY = 'space_calendar_offset_v1';
 
 const STEMS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
 const BRANCHES = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
-const ZODIAC_ARR = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '戌', '猪'];
+const ZODIAC_ARR = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '狗', '猪'];
 
 const LUNAR_MONTHS = ['正月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '冬月', '腊月'];
 const LUNAR_DAYS = [
@@ -68,12 +68,18 @@ const SOLAR_TERMS: Array<[number, number, string]> = [
 ];
 
 const stackEl = document.getElementById('cal-stack');
+const stubsEl = document.getElementById('torn-stubs');
 const pageTop = document.getElementById('page-top');
 const pageUnder = document.getElementById('page-under');
 const todayBtn = document.getElementById('today-btn') as HTMLButtonElement | null;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- Mobile-Ready Web Audio Paper Tear Synthesizer ---------- */
+interface TearPoint {
+  x: number;
+  y: number;
+}
+
+/* ---------- Mobile-Ready Web Audio Rough Paper Tear Synthesizer ---------- */
 let audioCtx: AudioContext | null = null;
 let masterNode: AudioNode | null = null;
 let noiseBuffer: AudioBuffer | null = null;
@@ -94,7 +100,7 @@ function initAudio(): AudioContext | null {
       masterNode = comp;
     }
     if (!noiseBuffer) {
-      const len = Math.floor(audioCtx.sampleRate * 0.45);
+      const len = Math.floor(audioCtx.sampleRate * 0.5);
       noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
@@ -148,16 +154,16 @@ function playFiberTick() {
     src.buffer = noiseBuffer;
     const filter = ac.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 2400 + Math.random() * 700;
-    filter.Q.value = 2.6;
+    filter.frequency.value = 1900 + Math.random() * 900;
+    filter.Q.value = 1.9;
     const gain = ac.createGain();
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(dest);
-    src.start(now);
-    src.stop(now + 0.035);
+    src.start(now, Math.random() * 0.15);
+    src.stop(now + 0.048);
   });
 }
 
@@ -166,38 +172,74 @@ function playPaperTear() {
     if (!noiseBuffer) return;
     const now = ac.currentTime;
 
+    // Rough cheap-paper rip: lower center frequency + jagged amplitude flutter
     const src = ac.createBufferSource();
     src.buffer = noiseBuffer;
     const filter = ac.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1400, now);
-    filter.frequency.exponentialRampToValueAtTime(3400, now + 0.14);
-    filter.frequency.exponentialRampToValueAtTime(1700, now + 0.24);
-    filter.Q.value = 1.4;
+    filter.frequency.setValueAtTime(1150, now);
+    filter.frequency.exponentialRampToValueAtTime(2800, now + 0.12);
+    filter.frequency.exponentialRampToValueAtTime(1400, now + 0.28);
+    filter.Q.value = 1.1;
 
     const gain = ac.createGain();
-    gain.gain.setValueAtTime(0.01, now);
-    gain.gain.linearRampToValueAtTime(0.32, now + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    gain.gain.setValueAtTime(0.02, now);
+    gain.gain.linearRampToValueAtTime(0.34, now + 0.035);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.12);
+    gain.gain.linearRampToValueAtTime(0.28, now + 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(dest);
     src.start(now);
-    src.stop(now + 0.28);
-
-    const thump = ac.createOscillator();
-    const tGain = ac.createGain();
-    thump.type = 'triangle';
-    thump.frequency.setValueAtTime(210, now);
-    thump.frequency.exponentialRampToValueAtTime(85, now + 0.055);
-    tGain.gain.setValueAtTime(0.14, now);
-    tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-    thump.connect(tGain);
-    tGain.connect(dest);
-    thump.start(now);
-    thump.stop(now + 0.065);
+    src.stop(now + 0.34);
   });
+}
+
+/* ---------- Jagged Tear Geometry ---------- */
+function generateJaggedTear(fromLeft: boolean): TearPoint[] {
+  const segments = 16;
+  const pts: TearPoint[] = [];
+  // Cheap thin paper tends to drift slightly downward/crooked toward the end
+  const driftBias = 4 + Math.random() * 7;
+
+  for (let i = 0; i <= segments; i++) {
+    const x = (i / segments) * 100;
+    const prog = fromLeft ? i / segments : 1 - i / segments;
+    const jitter = (Math.random() - 0.38) * 9;
+    const y = Math.max(5, Math.min(25, 9 + prog * driftBias + jitter));
+    pts.push({ x, y });
+  }
+  return pts;
+}
+
+function buildSheetClip(pts: TearPoint[], progress: number, fromLeft: boolean): string {
+  const topCoords = pts.map((p) => {
+    const pProg = fromLeft ? p.x / 100 : (100 - p.x) / 100;
+    const y = pProg <= progress ? p.y : 9;
+    return `${p.x.toFixed(1)}% ${y.toFixed(1)}px`;
+  });
+  return `polygon(${topCoords.join(', ')}, 100% 100%, 0% 100%)`;
+}
+
+function buildStubClip(pts: TearPoint[]): string {
+  const bottomCoords = pts
+    .slice()
+    .reverse()
+    .map((p) => `${p.x.toFixed(1)}% ${p.y.toFixed(1)}px`);
+  return `polygon(0% 0%, 100% 0%, ${bottomCoords.join(', ')})`;
+}
+
+function addTornStub(pts: TearPoint[]) {
+  if (!stubsEl) return;
+  const stub = document.createElement('div');
+  stub.className = 'torn-stub';
+  stub.style.clipPath = buildStubClip(pts);
+  stubsEl.appendChild(stub);
+  while (stubsEl.children.length > 5) {
+    stubsEl.firstElementChild?.remove();
+  }
 }
 
 /* ---------- Almanac Data Engine ---------- */
@@ -321,7 +363,6 @@ function fillSheet(el: HTMLElement | null, date: Date) {
   set('coupletL', couplet[0]);
   set('coupletR', couplet[1]);
 
-  // 12 hours luck strip
   const hoursEl = el.querySelector('[data-field="hours"]');
   if (hoursEl) {
     hoursEl.innerHTML = BRANCHES.map((b) => {
@@ -358,7 +399,7 @@ function fillSheet(el: HTMLElement | null, date: Date) {
   set('tide', `涨潮 ${h1}:${m1} · 落潮 ${h2}:${m2}`);
 }
 
-/* ---------- State & Physics ---------- */
+/* ---------- State & Thin-Paper Flutter Physics ---------- */
 let dayOffset = 0;
 try {
   const saved = Number(localStorage.getItem(STORAGE_KEY));
@@ -383,22 +424,35 @@ function renderSheets() {
   }
 }
 
-function spawnFallingSheet(startX: number, startY: number, startRz: number, startRx: number, vx: number, vy: number) {
+function spawnFallingSheet(
+  pts: TearPoint[],
+  fromLeft: boolean,
+  startX: number,
+  startY: number,
+  startRz: number,
+  startRx: number,
+  startRy: number,
+  vx: number,
+  vy: number,
+) {
   if (!stackEl || !pageTop || reducedMotion) return;
   const clone = pageTop.cloneNode(true) as HTMLElement;
   clone.removeAttribute('id');
   clone.removeAttribute('tabindex');
   clone.classList.remove('page-top', 'is-snapping');
   clone.classList.add('page-falling');
+  clone.style.clipPath = buildSheetClip(pts, 1, fromLeft);
   stackEl.appendChild(clone);
 
   let x = startX;
   let y = startY;
   let rz = startRz;
   let rx = startRx;
-  let velX = vx * 0.6 + (Math.random() - 0.5) * 2.5;
-  let velY = Math.max(4, vy * 0.9);
-  const vr = (vx >= 0 ? 1 : -1) * (1.2 + Math.random() * 1.4);
+  let ry = startRy;
+  let velX = vx * 0.72 + (fromLeft ? 2.5 : -2.5);
+  let velY = Math.max(2.2, vy * 0.55);
+  const vrZ = (fromLeft ? 1 : -1) * (1.4 + Math.random() * 1.4);
+  const vrY = (fromLeft ? -1 : 1) * (1.8 + Math.random() * 1.5);
   let alpha = 1;
   let elapsed = 0;
   let last = performance.now();
@@ -409,18 +463,21 @@ function spawnFallingSheet(startX: number, startY: number, startRz: number, star
     const f = dt / 16;
     elapsed += dt;
 
-    velY += 0.95 * f;
-    velX *= 0.985;
-    x += velX * f;
+    // Thin-paper aerodynamics: light gravity, strong air drag, gentle sinusoidal flutter
+    velY = Math.min(13, velY + 0.42 * f);
+    velX *= 0.965;
+    const flutter = Math.sin(elapsed * 0.011) * 1.35;
+    x += (velX + flutter) * f;
     y += velY * f;
-    rz += vr * f;
-    rx = Math.min(38, rx + 0.75 * f);
-    alpha = Math.max(0, 1 - Math.max(0, (elapsed - 160) / 380));
+    rz += vrZ * f;
+    ry += vrY * f;
+    rx = Math.min(48, rx + 0.9 * f);
+    alpha = Math.max(0, 1 - Math.max(0, (elapsed - 280) / 480));
 
-    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 16px) rotateZ(${rz.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
+    clone.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 24px) rotateZ(${rz.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateX(${rx.toFixed(2)}deg)`;
     clone.style.opacity = alpha.toFixed(3);
 
-    if (alpha > 0.01 && elapsed < 650) {
+    if (alpha > 0.01 && elapsed < 820) {
       requestAnimationFrame(step);
     } else {
       clone.remove();
@@ -430,18 +487,29 @@ function spawnFallingSheet(startX: number, startY: number, startRz: number, star
   requestAnimationFrame(step);
 }
 
-function tearPage(startX = 0, startY = 18, startRz = 0, startRx = 10, vx = 0, vy = 8) {
+function tearPage(
+  fromLeft = true,
+  pts = generateJaggedTear(fromLeft),
+  startX = 0,
+  startY = 16,
+  startRz = 0,
+  startRx = 8,
+  startRy = 0,
+  vx = 0,
+  vy = 4,
+) {
   playPaperTear();
   if ('vibrate' in navigator) {
     navigator.vibrate(12);
   }
-  spawnFallingSheet(startX, startY, startRz, startRx, vx, vy);
+  addTornStub(pts);
+  spawnFallingSheet(pts, fromLeft, startX, startY, startRz, startRx, startRy, vx, vy);
   dayOffset += 1;
   saveOffset();
   renderSheets();
 }
 
-/* ---------- Pointer & Touch Tear Interaction ---------- */
+/* ---------- Left / Right Reality Tear Interaction ---------- */
 window.addEventListener('touchstart', unlockAudio, { passive: true });
 window.addEventListener('touchend', unlockAudio, { passive: true });
 window.addEventListener('pointerdown', unlockAudio, { passive: true });
@@ -454,11 +522,15 @@ let curX = 0;
 let curY = 0;
 let curRz = 0;
 let curRx = 0;
+let curRy = 0;
 let lastY = 0;
 let lastX = 0;
 let lastTime = 0;
 let velY = 0;
 let velX = 0;
+let tearFromLeft = true;
+let tearProgress = 0;
+let activeTearPts: TearPoint[] = [];
 let lastNotch = 0;
 
 if (pageTop) {
@@ -472,12 +544,20 @@ if (pageTop) {
     lastX = e.clientX;
     lastY = e.clientY;
     lastTime = performance.now();
+
+    const rect = pageTop.getBoundingClientRect();
+    tearFromLeft = e.clientX - rect.left < rect.width * 0.5;
+    activeTearPts = generateJaggedTear(tearFromLeft);
+    pageTop.style.transformOrigin = tearFromLeft ? '100% 0%' : '0% 0%';
+
     curX = 0;
     curY = 0;
     curRz = 0;
     curRx = 0;
+    curRy = 0;
     velX = 0;
     velY = 0;
+    tearProgress = 0;
     lastNotch = 0;
   });
 
@@ -485,6 +565,16 @@ if (pageTop) {
     if (!dragging) return;
     const rawDx = e.clientX - startPtrX;
     const rawDy = Math.max(0, e.clientY - startPtrY);
+
+    // Lock tear side to horizontal pull direction once clear
+    if (Math.abs(rawDx) > 14) {
+      const nextFromLeft = rawDx > 0;
+      if (nextFromLeft !== tearFromLeft) {
+        tearFromLeft = nextFromLeft;
+        activeTearPts = generateJaggedTear(tearFromLeft);
+        pageTop.style.transformOrigin = tearFromLeft ? '100% 0%' : '0% 0%';
+      }
+    }
 
     const now = performance.now();
     const dt = Math.max(1, now - lastTime);
@@ -494,15 +584,21 @@ if (pageTop) {
     lastY = e.clientY;
     lastTime = now;
 
-    curY = rawDy * 0.72;
-    curX = rawDx * 0.42;
-    curRz = Math.max(-14, Math.min(14, rawDx * 0.045));
-    curRx = Math.min(22, rawDy * 0.11);
+    const directionalX = tearFromLeft ? Math.max(0, rawDx) : Math.max(0, -rawDx);
+    const pullDist = Math.hypot(directionalX, rawDy * 0.9);
+    tearProgress = Math.min(1, pullDist / 165);
 
-    pageTop.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 6px) rotateZ(${curRz.toFixed(2)}deg) rotateX(${curRx.toFixed(2)}deg)`;
+    curX = rawDx * 0.52;
+    curY = rawDy * 0.58 + tearProgress * 12;
+    curRz = Math.max(-18, Math.min(18, rawDx * 0.085));
+    curRx = Math.min(20, tearProgress * 16);
+    curRy = Math.max(-22, Math.min(22, -rawDx * 0.09));
 
-    const notch = Math.floor(rawDy / 34);
-    if (notch > lastNotch && notch <= 3) {
+    pageTop.style.clipPath = buildSheetClip(activeTearPts, tearProgress, tearFromLeft);
+    pageTop.style.transform = `translate3d(${curX.toFixed(1)}px, ${curY.toFixed(1)}px, 10px) rotateZ(${curRz.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg) rotateX(${curRx.toFixed(2)}deg)`;
+
+    const notch = Math.floor(tearProgress * 5);
+    if (notch > lastNotch && notch <= 4) {
       lastNotch = notch;
       playFiberTick();
     }
@@ -512,17 +608,24 @@ if (pageTop) {
     if (!dragging) return;
     dragging = false;
 
-    const shouldTear = curY > 95 || (velY > 10 && curY > 36);
+    const fastFlick = (Math.abs(velX) > 11 || velY > 11) && tearProgress > 0.22;
+    const shouldTear = tearProgress >= 0.62 || fastFlick;
+
     if (shouldTear) {
       const sx = curX;
       const sy = curY;
       const srz = curRz;
       const srx = curRx;
+      const sry = curRy;
+      const pts = activeTearPts;
+      const fl = tearFromLeft;
       pageTop.style.transform = '';
-      tearPage(sx, sy, srz, srx, velX, velY);
+      pageTop.style.clipPath = '';
+      tearPage(fl, pts, sx, sy, srz, srx, sry, velX, velY);
     } else {
       pageTop.classList.add('is-snapping');
       pageTop.style.transform = '';
+      pageTop.style.clipPath = '';
     }
   };
 
@@ -533,17 +636,25 @@ if (pageTop) {
 todayBtn?.addEventListener('click', () => {
   dayOffset = 0;
   saveOffset();
+  if (stubsEl) stubsEl.innerHTML = '';
   renderSheets();
 });
 
 window.addEventListener('keydown', (e) => {
   unlockAudio();
-  if (e.key === 'ArrowDown' || e.code === 'Space') {
+  if (e.key === 'ArrowRight') {
     e.preventDefault();
-    tearPage();
+    tearPage(true);
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    tearPage(false);
+  } else if (e.key === 'ArrowDown' || e.code === 'Space') {
+    e.preventDefault();
+    tearPage(Math.random() > 0.5);
   } else if (e.key.toLowerCase() === 'r' && dayOffset !== 0) {
     dayOffset = 0;
     saveOffset();
+    if (stubsEl) stubsEl.innerHTML = '';
     renderSheets();
   }
 });

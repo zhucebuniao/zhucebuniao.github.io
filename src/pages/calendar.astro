@@ -23,13 +23,14 @@ const sheets = [
       <div class="cal-rolled-top" aria-hidden="true"></div>
 
       <div class="cal-stack" id="cal-stack">
+        <div class="torn-stubs" id="torn-stubs" aria-hidden="true"></div>
         {sheets.map((s) => (
           <article
             class={s.cls}
             id={s.id}
             aria-hidden={s.hidden ? 'true' : undefined}
             tabindex={s.hidden ? undefined : 0}
-            aria-label={s.hidden ? undefined : '老黄历，向下拉动撕下今日'}
+            aria-label={s.hidden ? undefined : '老黄历，左右或向下拉动撕下今日'}
           >
             <div class="sheet-perf"></div>
 
