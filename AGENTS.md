@@ -20,11 +20,14 @@ Always run `npm run build` after modifying layouts, pages, styles, scripts, or e
 
 ## Repository Structure
 
-- `src/data/exhibits.ts` — Exhibit metadata and 3D spatial coordinates (`x`, `y`, `z`, `ry`, `dim`, `blur`).
+- `src/data/exhibits.ts` — Exhibit metadata and ambient tint (`id`, `src`, `alt`, `ambient`).
 - `src/layouts/BaseLayout.astro` — Minimal dark-space HTML shell.
-- `src/pages/index.astro` — Full-viewport 3D gallery stage and borderless HUD.
-- `src/scripts/space.ts` — Smoothly damped 3D camera parallax, Z-axis scroll depth, and focus mode.
-- `src/styles/space.css` — Deep-space void styling, CSS 3D perspective, focus states, and mobile fallback.
+- `src/pages/index.astro` — Full-viewport 3D gallery stage.
+- `src/pages/2048.astro` — Standalone deep-space 2048 mini-game (`/2048/`).
+- `src/scripts/space.ts` — Smoothly damped 3D camera parallax, continuous mobile Z-swipe, gyro, and focus mode.
+- `src/scripts/game2048.ts` — 2048 game engine with undo, persistence, and touch swipe physics.
+- `src/styles/space.css` — Deep-space void styling, CSS 3D perspective, ambient tint, and mobile Z-queue.
+- `src/styles/game2048.css` — Deep-space 2048 board and tile motion styling.
 - `public/assets/images/` — Static image assets.
 
 ## Frontend & Motion Conventions

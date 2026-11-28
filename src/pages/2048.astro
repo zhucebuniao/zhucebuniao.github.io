@@ -1,0 +1,74 @@
+---
+import '../styles/game2048.css';
+---
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="color-scheme" content="dark" />
+  <title>2048 · 梦与远方</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='22' fill='%23eef0f4'/></svg>" />
+</head>
+<body>
+  <div class="ambient" id="ambient" aria-hidden="true"></div>
+
+  <main class="stage">
+    <header class="hud">
+      <a href="/" class="title-mark" aria-label="返回深空陈列室">2048</a>
+
+      <div class="hud-right">
+        <div class="scores" aria-label="分数">
+          <div class="score-item">
+            <span class="score-label">SCORE</span>
+            <span class="score-val" id="score-val">0</span>
+          </div>
+          <div class="score-item">
+            <span class="score-label">BEST</span>
+            <span class="score-val" id="best-val">0</span>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="icon-btn" id="undo-btn" aria-label="撤销一步" title="撤销 (Z)" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 14 4 9l5-5" />
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn" id="reset-btn" aria-label="重新开始" title="重开 (R)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <section class="board-wrap" aria-label="2048 棋盘">
+      <div class="board-3d" id="board-3d">
+        <div class="grid-bg" aria-hidden="true">
+          <div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div>
+          <div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div>
+          <div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div>
+          <div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div><div class="grid-cell"></div>
+        </div>
+        <div class="tile-layer" id="tile-layer" aria-live="polite"></div>
+
+        <div class="overlay" id="overlay" hidden>
+          <div class="overlay-title" id="overlay-title">2048</div>
+          <div class="overlay-actions">
+            <button type="button" class="overlay-btn primary" id="overlay-primary">继续</button>
+            <button type="button" class="overlay-btn" id="overlay-secondary">重开</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    import '../scripts/game2048.ts';
+  </script>
+</body>
+</html>
