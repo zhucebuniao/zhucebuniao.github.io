@@ -134,10 +134,17 @@ function generateScramble(length: number): Move[] {
   return moves;
 }
 
-function easeMagnetic(t: number): number {
-  // Smooth ease-in-out with subtle magnetic snap
-  const c = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  return c;
+/** Crisp ease-in-out for scrambling */
+function easeScramble(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+/** Magnetic detent easing: ~2.8deg overshoot then damped settle */
+function easeMagneticOvershoot(t: number): number {
+  if (t >= 1) return 1;
+  const c1 = 1.18;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
 function drawRoundedQuad(
@@ -171,28 +178,35 @@ const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matc
 if (canvas && ctx) {
   const cubies = buildCubies();
 
-  // State machine: SOLVED_PAUSE -> SCRAMBLING -> THINK_PAUSE -> SOLVING
-  type Phase = 'SOLVED_PAUSE' | 'SCRAMBLING' | 'THINK_PAUSE' | 'SOLVING';
+  type Phase = 'SOLVED_PAUSE' | 'SCRAMBLING' | 'THINK_PAUSE' | 'SOLVING' | 'MOVE_GAP';
   let phase: Phase = 'SOLVED_PAUSE';
-  let phaseTimer = 0;
+  let nextPhaseAfterGap: Phase = 'SCRAMBLING';
+  let phaseTimer = 650;
   let scrambleMoves: Move[] = [];
   let solveMoves: Move[] = [];
   let activeMove: Move | null = null;
   let moveElapsed = 0;
-  let moveDuration = 180;
+  let moveDuration = 160;
+
+  // Solved pulse & expanding deep-space ring
+  let solvedPulse = 0; // 1 -> 0 decay after solve
 
   // View rotation & pointer drag inertia
-  let viewRx = -0.48;
+  let viewRx = -0.46;
   let viewRy = 0.62;
   let velRx = 0;
   let velRy = 0;
+  let recoilRx = 0;
+  let recoilRy = 0;
+  let recoilVelRx = 0;
+  let recoilVelRy = 0;
   let isDragging = false;
   let lastPtrX = 0;
   let lastPtrY = 0;
 
-  // Lighting
-  const lightMain = normalize({ x: -0.45, y: -0.7, z: 0.65 });
-  const lightFill = normalize({ x: 0.6, y: 0.35, z: 0.4 });
+  // Dual lighting
+  const lightMain = normalize({ x: -0.48, y: -0.72, z: 0.65 });
+  const lightFill = normalize({ x: 0.62, y: 0.35, z: 0.42 });
 
   let width = 0;
   let height = 0;
@@ -238,6 +252,12 @@ if (canvas && ctx) {
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
 
+  function applyRecoil(move: Move, strength: number) {
+    if (move.axis === 'x') recoilVelRx += move.dir * strength;
+    else if (move.axis === 'y') recoilVelRy += move.dir * strength;
+    else recoilVelRx += move.dir * strength * 0.45;
+  }
+
   function commitMove(move: Move) {
     const m90 = rotMat(move.axis, move.dir * (Math.PI / 2));
     for (const c of cubies) {
@@ -253,25 +273,30 @@ if (canvas && ctx) {
   function startNextScrambleMove() {
     if (scrambleMoves.length === 0) {
       phase = 'THINK_PAUSE';
-      phaseTimer = 550;
+      phaseTimer = 500;
       activeMove = null;
       return;
     }
     activeMove = scrambleMoves.shift()!;
     moveElapsed = 0;
-    moveDuration = 185;
+    moveDuration = 155;
+    applyRecoil(activeMove, 0.0042);
   }
 
   function startNextSolveMove() {
     if (solveMoves.length === 0) {
       phase = 'SOLVED_PAUSE';
-      phaseTimer = 1700;
+      phaseTimer = 1750;
       activeMove = null;
+      solvedPulse = 1;
       return;
     }
     activeMove = solveMoves.shift()!;
     moveElapsed = 0;
-    moveDuration = 240;
+    const rem = solveMoves.length;
+    // Slight deliberate deceleration on final 2 moves
+    moveDuration = rem === 0 ? 330 : rem === 1 ? 280 : 235;
+    applyRecoil(activeMove, 0.0032);
   }
 
   let lastTime = performance.now();
@@ -289,11 +314,23 @@ if (canvas && ctx) {
         viewRy += velRy;
         velRx *= 0.94;
         velRy *= 0.94;
-        // Gentle weightless deep-space drift
-        viewRy += dt * 0.00018;
+        // Weightless deep-space orbital drift
+        viewRy += dt * 0.00022;
+        viewRx += Math.cos(floatTime * 0.45) * dt * 0.00004;
       }
 
-      // State machine
+      // Damped spring for angular recoil
+      const springK = 0.008;
+      const damping = 0.86;
+      recoilVelRx = (recoilVelRx - recoilRx * springK * (dt / 16)) * damping;
+      recoilVelRy = (recoilVelRy - recoilRy * springK * (dt / 16)) * damping;
+      recoilRx += recoilVelRx;
+      recoilRy += recoilVelRy;
+
+      if (solvedPulse > 0) {
+        solvedPulse = Math.max(0, solvedPulse - dt / 1100);
+      }
+
       if (phase === 'SOLVED_PAUSE') {
         phaseTimer -= dt;
         if (phaseTimer <= 0) {
@@ -311,12 +348,21 @@ if (canvas && ctx) {
           phase = 'SOLVING';
           startNextSolveMove();
         }
+      } else if (phase === 'MOVE_GAP') {
+        phaseTimer -= dt;
+        if (phaseTimer <= 0) {
+          phase = nextPhaseAfterGap;
+          if (phase === 'SCRAMBLING') startNextScrambleMove();
+          else startNextSolveMove();
+        }
       } else if (activeMove) {
         moveElapsed += dt;
         if (moveElapsed >= moveDuration) {
           commitMove(activeMove);
-          if (phase === 'SCRAMBLING') startNextScrambleMove();
-          else startNextSolveMove();
+          activeMove = null;
+          nextPhaseAfterGap = phase;
+          phase = 'MOVE_GAP';
+          phaseTimer = nextPhaseAfterGap === 'SCRAMBLING' ? 32 : 42;
         }
       }
     }
@@ -329,19 +375,48 @@ if (canvas && ctx) {
     ctx!.clearRect(0, 0, width, height);
 
     const minDim = Math.min(width, height);
-    const cubeScale = minDim * 0.145;
+    const pulseProgress = 1 - solvedPulse;
+    const breathScale =
+      solvedPulse > 0 ? 1 + Math.sin(pulseProgress * Math.PI) * 0.032 * solvedPulse : 1;
+    const cubeScale = minDim * 0.145 * breathScale;
     const fov = cubeScale * 8.2;
     const camDist = cubeScale * 7.8;
     const cx = width * 0.5;
-    const cy = height * 0.5 + (reducedMotion ? 0 : Math.sin(floatTime * 0.9) * 5);
+    const cy = height * 0.5 + (reducedMotion ? 0 : Math.sin(floatTime * 0.85) * 6);
 
-    const viewMat = mulMat(rotMat('x', viewRx), rotMat('y', viewRy));
+    // Subtle deep-space ambient core glow + solved ring
+    const ambientRadius = minDim * 0.44;
+    const ambientAlpha = 0.16 + solvedPulse * 0.12;
+    const bgGlow = ctx!.createRadialGradient(cx, cy, 0, cx, cy, ambientRadius);
+    bgGlow.addColorStop(0, `rgba(54, 78, 128, ${ambientAlpha.toFixed(3)})`);
+    bgGlow.addColorStop(1, 'rgba(3, 4, 7, 0)');
+    ctx!.fillStyle = bgGlow;
+    ctx!.fillRect(0, 0, width, height);
+
+    if (solvedPulse > 0) {
+      const ringRadius = minDim * (0.2 + pulseProgress * 0.24);
+      const ringAlpha = Math.sin(pulseProgress * Math.PI) * 0.18;
+      if (ringAlpha > 0.005) {
+        ctx!.beginPath();
+        ctx!.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+        ctx!.strokeStyle = `rgba(220, 232, 255, ${ringAlpha.toFixed(3)})`;
+        ctx!.lineWidth = 1;
+        ctx!.stroke();
+      }
+    }
+
+    const viewMat = mulMat(rotMat('x', viewRx + recoilRx), rotMat('y', viewRy + recoilRy));
 
     let sliceMat: Mat3 | null = null;
+    let sliceExpand = 0;
     if (activeMove) {
       const t = Math.min(1, moveElapsed / moveDuration);
-      const angle = activeMove.dir * (Math.PI / 2) * easeMagnetic(t);
+      const eased =
+        phase === 'SOLVING' ? easeMagneticOvershoot(t) : easeScramble(t);
+      const angle = activeMove.dir * (Math.PI / 2) * eased;
       sliceMat = rotMat(activeMove.axis, angle);
+      // Mechanical slice micro-expansion peaking at mid-turn
+      sliceExpand = Math.sin(Math.min(1, t) * Math.PI) * 0.045 * activeMove.layer;
     }
 
     const faces: RenderFace[] = [];
@@ -358,6 +433,9 @@ if (canvas && ctx) {
         if (c.pos[idx] === activeMove.layer) {
           worldMat = mulMat(sliceMat, c.mat);
           worldPos = mulVec(sliceMat, worldPos);
+          if (activeMove.axis === 'x') worldPos.x += sliceExpand;
+          else if (activeMove.axis === 'y') worldPos.y += sliceExpand;
+          else worldPos.z += sliceExpand;
         }
       }
 
@@ -372,7 +450,6 @@ if (canvas && ctx) {
           z: (finalPos.z + n.z * bodyHalf) * cubeScale,
         };
 
-        // Perspective backface culling: vector from face center to camera (0, 0, camDist)
         const toCam = {
           x: -faceCenter.x,
           y: -faceCenter.y,
@@ -408,7 +485,7 @@ if (canvas && ctx) {
           y: lightMain.y + viewDir.y,
           z: lightMain.z + viewDir.z,
         });
-        const spec = Math.pow(Math.max(0, dot(n, halfVec)), 28) * 0.24;
+        const spec = Math.pow(Math.max(0, dot(n, halfVec)), 28) * 0.28;
 
         const stickerColor = c.stickers[f.key];
         const stickerPts = stickerColor
@@ -431,7 +508,6 @@ if (canvas && ctx) {
       }
     }
 
-    // Painter's sort: farthest first
     faces.sort((a, b) => b.depth - a.depth);
 
     for (const face of faces) {
@@ -442,22 +518,35 @@ if (canvas && ctx) {
       drawRoundedQuad(ctx!, face.pts, 0.12);
       ctx!.fillStyle = `rgb(${br},${bg},${bb})`;
       ctx!.fill();
-      ctx!.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx!.strokeStyle = 'rgba(0, 0, 0, 0.6)';
       ctx!.lineWidth = 0.75;
       ctx!.stroke();
 
       if (face.stickerPts && face.stickerColor) {
         const [r, g, b] = face.stickerColor;
-        const sr = Math.min(255, Math.round(r * face.shade + 255 * face.spec));
-        const sg = Math.min(255, Math.round(g * face.shade + 255 * face.spec));
-        const sb = Math.min(255, Math.round(b * face.shade + 255 * face.spec));
+        const hiR = Math.min(255, Math.round(r * Math.min(1.14, face.shade + 0.08) + 255 * face.spec));
+        const hiG = Math.min(255, Math.round(g * Math.min(1.14, face.shade + 0.08) + 255 * face.spec));
+        const hiB = Math.min(255, Math.round(b * Math.min(1.14, face.shade + 0.08) + 255 * face.spec));
+
+        const loR = Math.min(255, Math.round(r * Math.max(0.28, face.shade - 0.08)));
+        const loG = Math.min(255, Math.round(g * Math.max(0.28, face.shade - 0.08)));
+        const loB = Math.min(255, Math.round(b * Math.max(0.28, face.shade - 0.08)));
+
+        const p0 = face.stickerPts[0];
+        const p2 = face.stickerPts[2];
+        const grad = ctx!.createLinearGradient(p0.x, p0.y, p2.x, p2.y);
+        grad.addColorStop(0, `rgb(${hiR},${hiG},${hiB})`);
+        grad.addColorStop(1, `rgb(${loR},${loG},${loB})`);
+
         drawRoundedQuad(ctx!, face.stickerPts, 0.16);
-        ctx!.fillStyle = `rgb(${sr},${sg},${sb})`;
+        ctx!.fillStyle = grad;
         ctx!.fill();
+        ctx!.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx!.lineWidth = 0.6;
+        ctx!.stroke();
       }
     }
   }
 
-  phaseTimer = 700;
   requestAnimationFrame(frame);
 }

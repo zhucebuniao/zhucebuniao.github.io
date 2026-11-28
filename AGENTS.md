@@ -4,7 +4,7 @@ Guidelines for coding agents working in this repository.
 
 ## Project Overview
 
-- **Site**: 梦与远方 (`https://zhucebuniao.github.io`) — a minimalist deep-space site built with **Astro 5** (`^5.5.0`) and **TypeScript** (`astro/tsconfigs/strict`).
+- **Site**: `https://zhucebuniao.github.io` — a minimalist deep-space site built with **Astro 5** (`^5.5.0`) and **TypeScript** (`astro/tsconfigs/strict`).
 - **Architecture**: Static site generation (`output: "static"` in `astro.config.mjs`) with zero client-side UI frameworks; the homepage renders a real-time 3D looping Rubik's Cube on `<canvas>`, and `/2048/` hosts a standalone deep-space 2048 mini-game.
 - **Integrations**: `@astrojs/sitemap`, passthrough image service.
 
