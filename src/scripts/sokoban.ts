@@ -12,142 +12,53 @@ interface HistoryEntry {
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 
-const STORAGE_KEY = 'space_sokoban_v1';
+const STORAGE_KEY = 'space_sokoban_v2';
+const CHAPTER_THEMES = ['dawn', 'celadon', 'dusk', 'dune', 'night'];
 
-// 12 classic & reverse-verified Sokoban levels (progressively challenging, 100% solvable)
+// 15 BFS-verified Sokoban levels strictly increasing in optimal steps (6 -> 89 moves)
 const LEVELS: string[][] = [
-  // 01
-  [
-    '######',
-    '#   ##',
-    '# .  #',
-    '# $* #',
-    '## @ #',
-    '######',
-  ],
-  // 02
-  [
-    '  ###  ',
-    '  #.#  ',
-    '  # ###',
-    '###$ $.#',
-    '#. $@###',
-    '####$# ',
-    '   #.# ',
-    '   ### ',
-  ],
-  // 03
-  [
-    ' ######',
-    ' #    #',
-    '## ## #',
-    '#@$.. #',
-    '# $$# #',
-    '#  .# #',
-    '##### #',
-    '    ###',
-  ],
-  // 04
-  [
-    '#######',
-    '#  .@ #',
-    '# #  $#',
-    '#    .#',
-    '# $ # #',
-    '# $.  #',
-    '#######',
-  ],
-  // 05
-  [
-    '########',
-    '#  . . #',
-    '# $$ $ #',
-    '# .@$. #',
-    '#      #',
-    '########',
-  ],
-  // 06
-  [
-    '#######',
-    '## $ .#',
-    '#   * #',
-    '#@ #  #',
-    '#     #',
-    '#. $ ##',
-    '#######',
-  ],
-  // 07
-  [
-    '  ##### ',
-    '###   # ',
-    '#  $# ##',
-    '# # .  #',
-    '# @$.$ #',
-    '### .# #',
-    '  #    #',
-    '  ######',
-  ],
-  // 08
-  [
-    '########',
-    '#@$   .#',
-    '#$ # # #',
-    '#.    *#',
-    '#   #  #',
-    '#     *#',
-    '########',
-  ],
-  // 09
-  [
-    '########',
-    '#  . $@#',
-    '# # $#$#',
-    '#     .#',
-    '#*     #',
-    '# #  # #',
-    '#   .  #',
-    '########',
-  ],
-  // 10
-  [
-    '########',
-    '#  ..$ #',
-    '#  $   #',
-    '# #  # #',
-    '# # $# #',
-    '#    @ #',
-    '# $..  #',
-    '########',
-  ],
-  // 11
-  [
-    '#########',
-    '#      *#',
-    '#  # #  #',
-    '#.@    ##',
-    '# $    *#',
-    '#  # #  #',
-    '# $    .#',
-    '#########',
-  ],
-  // 12
-  [
-    '#####  ',
-    '#@  #  ',
-    '# $$# ###',
-    '# $ # #.#',
-    '### ###.#',
-    ' ##    .#',
-    ' #   #  #',
-    ' #   ####',
-    ' #####  ',
-  ],
+  // 01 (6 moves)
+  ['######', '#   ##', '# *@ #', '# $. #', '##   #', '######'],
+  // 02 (9 moves)
+  ['#######', '#    .#', '# @# $#', '# $#  #', '#    .#', '#######'],
+  // 03 (12 moves)
+  ['#######', '#@  $.#', '# $#  #', '#  #  #', '#    .#', '#######'],
+  // 04 (15 moves)
+  ['#######', '#    .#', '# @#  #', '# $#  #', '# $  .#', '#######'],
+  // 05 (18 moves)
+  ['#######', '#  .  #', '# #$  #', '# $ @.#', '#   # #', '#  .$ #', '#######'],
+  // 06 (21 moves)
+  ['########', '# @.   #', '#$#$$#$#', '#     .#', '#.     #', '# #  # #', '#   .  #', '########'],
+  // 07 (25 moves)
+  ['########', '# $..  #', '# $@$  #', '# #$ # #', '# #  # #', '#      #', '#  ..  #', '########'],
+  // 08 (30 moves)
+  ['########', '# $   .#', '#  # #$#', '#  @  .#', '# $ #  #', '#     .#', '########'],
+  // 09 (35 moves)
+  ['  ##### ', '###   # ', '#  $# ##', '# # .  #', '# @$.$ #', '### .# #', '  #    #', '  ######'],
+  // 10 (40 moves)
+  ['#########', '#    #  #', '# $ $# .#', '#    # *#', '# #    .#', '#    # @#', '#    #  #', '#########'],
+  // 11 (44 moves)
+  ['#########', '#    #  #', '#  $ # .#', '#    # .#', '# #    .#', '# $  # $#', '#    #@ #', '#########'],
+  // 12 (50 moves)
+  ['#########', '#    #  #', '# $$ # .#', '#    # +#', '# #    .#', '#    # $#', '#    #  #', '#########'],
+  // 13 (56 moves)
+  ['#########', '#@   #  #', '# $ $# .#', '#    # .#', '# #    .#', '# $  #  #', '#    #  #', '#########'],
+  // 14 (68 moves)
+  ['#########', '#    # @#', '# $$$# .#', '#    # .#', '# #    .#', '#    #  #', '#    #  #', '#########'],
+  // 15 (89 moves)
+  ['#####  ', '#@  #  ', '# $$# ###', '# $ # #.#', '### ###.#', ' ##    .#', ' #   #  #', ' #   ####', ' #####  '],
 ];
+
+const PLAYER_SVG = `<svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <ellipse cx="20" cy="34" rx="10" ry="3.2" fill="rgba(0,0,0,0.16)"/>
+  <path d="M20 5L29 29H11L20 5Z" fill="#fbf9f5"/>
+  <path d="M20 5L29 29H20V5Z" fill="#e6e1d8"/>
+  <circle cx="20" cy="20.5" r="2.2" fill="#4f4842" opacity="0.22"/>
+</svg>`;
 
 const board3d = document.getElementById('board-3d');
 const gridLayer = document.getElementById('grid-layer');
 const entityLayer = document.getElementById('entity-layer');
-const ambientEl = document.getElementById('ambient');
 const levelEl = document.getElementById('level-val');
 const stepsEl = document.getElementById('steps-val');
 const prevBtn = document.getElementById('prev-btn') as HTMLButtonElement | null;
@@ -160,10 +71,11 @@ const overlaySub = document.getElementById('overlay-sub');
 const overlayPrimary = document.getElementById('overlay-primary') as HTMLButtonElement | null;
 const overlaySecondary = document.getElementById('overlay-secondary');
 
-/* ---------- Mobile-Ready Web Audio Synthesizer ---------- */
+/* ---------- Mobile-Ready Marimba / Chime Pentatonic Audio ---------- */
 let audioCtx: AudioContext | null = null;
 let masterNode: AudioNode | null = null;
 let audioUnlocked = false;
+const PENTA_NOTES = [523.25, 587.33, 659.25, 783.99, 880.0];
 
 function initAudio(): AudioContext | null {
   try {
@@ -215,38 +127,51 @@ function withAudio(fn: (ac: AudioContext, dest: AudioNode) => void) {
   }
 }
 
-function playPush(locked: boolean) {
+function playPush(locked: boolean, lockedCount: number) {
   withAudio((ac, dest) => {
     const now = ac.currentTime;
     const osc = ac.createOscillator();
     const g = ac.createGain();
-    osc.type = locked ? 'sine' : 'triangle';
-    osc.frequency.setValueAtTime(locked ? 440 : 180, now);
-    osc.frequency.exponentialRampToValueAtTime(locked ? 660 : 110, now + (locked ? 0.11 : 0.05));
-    g.gain.setValueAtTime(locked ? 0.16 : 0.1, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + (locked ? 0.14 : 0.06));
-    osc.connect(g);
-    g.connect(dest);
-    osc.start(now);
-    osc.stop(now + 0.16);
+    if (locked) {
+      const freq = PENTA_NOTES[Math.min(PENTA_NOTES.length - 1, Math.max(0, lockedCount - 1))];
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.18, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now);
+      osc.stop(now + 0.34);
+    } else {
+      // Soft wooden marimba tap
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.055);
+      g.gain.setValueAtTime(0.12, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    }
   });
 }
 
 function playClear() {
   withAudio((ac, dest) => {
     const now = ac.currentTime;
-    [523.25, 659.25, 783.99].forEach((freq, idx) => {
-      const delay = idx * 0.06;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      const delay = idx * 0.075;
       const osc = ac.createOscillator();
       const g = ac.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + delay);
-      g.gain.setValueAtTime(0.14, now + delay);
-      g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.35);
+      g.gain.setValueAtTime(0.15, now + delay);
+      g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.55);
       osc.connect(g);
       g.connect(dest);
       osc.start(now + delay);
-      osc.stop(now + delay + 0.38);
+      osc.stop(now + delay + 0.58);
     });
   });
 }
@@ -293,9 +218,15 @@ function saveLevel() {
   }
 }
 
+function applyChapterTheme() {
+  const theme = CHAPTER_THEMES[Math.floor(currentLevel / 3) % CHAPTER_THEMES.length];
+  document.documentElement.dataset.theme = theme;
+}
+
 function loadLevel(idx: number) {
   currentLevel = ((idx % LEVELS.length) + LEVELS.length) % LEVELS.length;
   saveLevel();
+  applyChapterTheme();
 
   const raw = LEVELS[currentLevel];
   rows = raw.length;
@@ -333,7 +264,6 @@ function loadLevel(idx: number) {
     }
   }
 
-  // Flood-fill interior floor from player
   const queue: Array<[number, number]> = [[player.row, player.col]];
   interior.add(key(player.row, player.col));
   while (queue.length > 0) {
@@ -389,6 +319,7 @@ function buildBoardDOM() {
   playerEl.className = 'entity player';
   const pInner = document.createElement('div');
   pInner.className = 'player-inner';
+  pInner.innerHTML = PLAYER_SVG;
   playerEl.appendChild(pInner);
   entityLayer.appendChild(playerEl);
 }
@@ -399,11 +330,9 @@ function renderEntities() {
     playerEl.style.setProperty('--col', String(player.col));
   }
 
-  let onGoalCount = 0;
   for (const b of boxes) {
     const el = boxEls.get(b.id);
     const onGoal = goals.has(key(b.row, b.col));
-    if (onGoal) onGoalCount++;
     if (el) {
       el.style.setProperty('--row', String(b.row));
       el.style.setProperty('--col', String(b.col));
@@ -416,14 +345,6 @@ function renderEntities() {
   }
   if (stepsEl) stepsEl.textContent = String(steps);
   if (undoBtn) undoBtn.disabled = history.length === 0 || cleared;
-
-  if (ambientEl) {
-    const ratio = boxes.length ? onGoalCount / boxes.length : 0;
-    const r = Math.round(46 - ratio * 12);
-    const g = Math.round(62 + ratio * 66);
-    const b = Math.round(84 + ratio * 12);
-    ambientEl.style.setProperty('--ambient-color', `rgba(${r}, ${g}, ${b}, ${(0.14 + ratio * 0.06).toFixed(2)})`);
-  }
 
   if (overlay && overlayTitle && overlaySub && overlayPrimary) {
     if (cleared) {
@@ -482,8 +403,9 @@ function stepMove(dir: Direction) {
     steps += 1;
 
     const locked = goals.has(bk);
+    const lockedCount = boxes.filter((b) => goals.has(key(b.row, b.col))).length;
     tiltBoard(dir);
-    playPush(locked);
+    playPush(locked, lockedCount);
     if (locked && 'vibrate' in navigator) navigator.vibrate(10);
   } else {
     history.push({
