@@ -1,18 +1,27 @@
 ---
 import '../styles/wp.css';
+import { APPS, getAlphabeticalGroups } from '../data/apps';
+
+const appGroups = getAlphabeticalGroups(APPS);
 ---
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" id="meta-theme-color" content="#0050ef" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Start · zhucebuniao</title>
-  <meta name="description" content="Windows Phone Metro Start Screen" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='14' y='14' width='32' height='32' fill='%230050EF'/><rect x='54' y='14' width='32' height='32' fill='%230050EF'/><rect x='14' y='54' width='32' height='32' fill='%230050EF'/><rect x='54' y='54' width='32' height='32' fill='%230050EF'/></svg>" />
+  <meta name="description" content="Windows Phone Metro personal Web OS" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
 </head>
 <body>
-  <main class="wp-shell" id="wp-shell">
+  <div class="wp-viewport" id="wp-viewport">
+    <!-- Persistent Status Bar -->
     <header class="wp-status" aria-hidden="true">
       <div class="wp-signals">
         <span class="bar b1"></span>
@@ -21,125 +30,222 @@ import '../styles/wp.css';
         <span class="bar b4"></span>
         <span class="wp-net">5G</span>
       </div>
-      <span class="wp-clock-mini" id="status-clock">00:00</span>
+      <div class="wp-status-right">
+        <span class="wp-page-indicator" id="page-indicator">START</span>
+        <span class="wp-clock-mini" id="status-clock">00:00</span>
+      </div>
     </header>
 
-    <section class="tile-grid" aria-label="Start tiles">
-      <!-- 4x2: 2048 Live Tile -->
-      <a href="/2048/" class="tile tile-wide accent" data-tilt data-live-tile data-internal>
-        <div class="tile-flip">
-          <div class="tile-face tile-front">
-            <span class="tile-hero">2048</span>
-            <span class="tile-label">2048</span>
-          </div>
-          <div class="tile-face tile-back">
-            <span class="tile-kicker">BEST SCORE</span>
-            <span class="tile-metric" id="score-2048">0</span>
-            <span class="tile-label">Tap to continue</span>
+    <!-- Dual-Pane Horizontal Pager: Start <-> All Apps -->
+    <div class="wp-pager" id="wp-pager" data-pane="0">
+      <!-- Pane 0: Start Screen -->
+      <main class="wp-pane wp-start" aria-label="Start screen">
+        <section class="tile-grid" id="tile-grid" aria-label="Pinned tiles">
+          {APPS.map((app) => {
+            const sizeClass = `tile-${app.tileSize}`;
+            const variantClass = app.variant === 'dark' ? 'tile-dark' : app.variant;
+            const commonAttrs = {
+              'data-app-id': app.id,
+              'data-default-pinned': String(app.defaultPinned),
+              'data-tilt': '',
+            };
+
+            if (app.live === '2048') {
+              return (
+                <a
+                  href={app.href}
+                  class={`tile ${sizeClass} ${variantClass}`}
+                  data-live-tile
+                  data-internal
+                  {...commonAttrs}
+                >
+                  <div class="tile-flip">
+                    <div class="tile-face tile-front">
+                      <span class="tile-hero">2048</span>
+                      <span class="tile-label">{app.title}</span>
+                    </div>
+                    <div class="tile-face tile-back">
+                      <span class="tile-kicker">BEST SCORE</span>
+                      <span class="tile-metric" id="score-2048">0</span>
+                      <span class="tile-label">Tap to continue</span>
+                    </div>
+                  </div>
+                </a>
+              );
+            }
+
+            if (app.live === 'cube') {
+              return (
+                <a
+                  href={app.href}
+                  class={`tile ${sizeClass} ${variantClass}`}
+                  data-internal
+                  {...commonAttrs}
+                >
+                  <div class="mini-cube-stage" aria-hidden="true">
+                    <div class="mini-cube">
+                      <span class="face f-front"></span>
+                      <span class="face f-back"></span>
+                      <span class="face f-right"></span>
+                      <span class="face f-left"></span>
+                      <span class="face f-top"></span>
+                      <span class="face f-bottom"></span>
+                    </div>
+                  </div>
+                  <span class="tile-label">{app.title}</span>
+                </a>
+              );
+            }
+
+            if (app.live === 'clock') {
+              return (
+                <div class={`tile ${sizeClass} ${variantClass}`} data-live-tile {...commonAttrs}>
+                  <div class="tile-flip">
+                    <div class="tile-face tile-front clock-face">
+                      <span class="clock-time" id="tile-clock">00:00</span>
+                      <span class="clock-date" id="tile-date">---</span>
+                      <span class="tile-label">{app.title}</span>
+                    </div>
+                    <div class="tile-face tile-back clock-face">
+                      <span class="tile-kicker">YEAR PROGRESS</span>
+                      <span class="tile-metric" id="year-progress">--%</span>
+                      <span class="tile-label" id="year-label">2026</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            if (app.action === 'toggle-accent') {
+              return (
+                <button
+                  type="button"
+                  class={`tile ${sizeClass} ${variantClass}`}
+                  data-action="toggle-accent"
+                  aria-label={app.title}
+                  title={app.subtitle}
+                  {...commonAttrs}
+                >
+                  <span class="tile-sm-icon">{app.icon}</span>
+                </button>
+              );
+            }
+
+            return (
+              <a
+                href={app.href}
+                target={app.external ? '_blank' : undefined}
+                rel={app.external ? 'noopener noreferrer' : undefined}
+                class={`tile ${sizeClass} ${variantClass}`}
+                data-internal={!app.external ? '' : undefined}
+                aria-label={app.title}
+                title={app.title}
+                {...commonAttrs}
+              >
+                <span class={app.tileSize === 'sm' ? 'tile-sm-icon' : 'tile-glyph'}>
+                  {app.icon}
+                </span>
+                {app.tileSize !== 'sm' && <span class="tile-label">{app.title}</span>}
+              </a>
+            );
+          })}
+        </section>
+
+        <footer class="wp-footer">
+          <span class="accent-name" id="accent-name">Cobalt</span>
+          <button
+            type="button"
+            class="all-apps-btn"
+            id="to-all-apps"
+            aria-label="Open All Apps"
+            title="All Apps"
+          >
+            →
+          </button>
+        </footer>
+      </main>
+
+      <!-- Pane 1: All Apps List -->
+      <aside class="wp-pane wp-apps" aria-label="All apps">
+        <div class="apps-header">
+          <button
+            type="button"
+            class="back-start-btn"
+            id="to-start"
+            aria-label="Back to Start"
+            title="Start"
+          >
+            ←
+          </button>
+          <div class="apps-search-wrap">
+            <input
+              type="search"
+              id="apps-search"
+              class="apps-search"
+              placeholder="search apps"
+              autocomplete="off"
+              aria-label="Search apps"
+            />
           </div>
         </div>
-      </a>
 
-      <!-- 2x2: 3x3 Rubik's Cube -->
-      <a href="/cube/" class="tile tile-md tile-dark" data-tilt data-internal>
-        <div class="mini-cube-stage" aria-hidden="true">
-          <div class="mini-cube">
-            <span class="face f-front"></span>
-            <span class="face f-back"></span>
-            <span class="face f-right"></span>
-            <span class="face f-left"></span>
-            <span class="face f-top"></span>
-            <span class="face f-bottom"></span>
-          </div>
+        <div class="apps-list" id="apps-list">
+          {appGroups.map((group) => (
+            <div class="app-group" data-letter={group.letter}>
+              <div class="app-group-letter" aria-hidden="true">{group.letter}</div>
+              <ul class="app-group-items">
+                {group.items.map((app) => (
+                  <li class="app-row" data-search={`${app.title} ${app.subtitle}`.toLowerCase()}>
+                    {app.href ? (
+                      <a
+                        href={app.href}
+                        target={app.external ? '_blank' : undefined}
+                        rel={app.external ? 'noopener noreferrer' : undefined}
+                        class="app-row-link"
+                        data-internal={!app.external ? '' : undefined}
+                      >
+                        <span class={`app-row-icon ${app.variant === 'dark' ? 'tile-dark' : 'accent'}`}>
+                          {app.icon}
+                        </span>
+                        <span class="app-row-meta">
+                          <span class="app-row-title">{app.title}</span>
+                          <span class="app-row-sub">{app.subtitle}</span>
+                        </span>
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        class="app-row-link"
+                        data-action={app.action}
+                        data-jump-start={!app.action ? '' : undefined}
+                      >
+                        <span class="app-row-icon accent">{app.icon}</span>
+                        <span class="app-row-meta">
+                          <span class="app-row-title">{app.title}</span>
+                          <span class="app-row-sub">{app.subtitle}</span>
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      class="pin-btn"
+                      data-pin-toggle={app.id}
+                      aria-pressed={String(app.defaultPinned)}
+                      aria-label={`Pin or unpin ${app.title}`}
+                      title="Pin to Start"
+                    >
+                      📌
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
-        <span class="tile-label">3×3 Cube</span>
-      </a>
-
-      <!-- 2x2: Live Clock -->
-      <div class="tile tile-md accent-dim" data-tilt data-live-tile>
-        <div class="tile-flip">
-          <div class="tile-face tile-front clock-face">
-            <span class="clock-time" id="tile-clock">00:00</span>
-            <span class="clock-date" id="tile-date">---</span>
-            <span class="tile-label">Clock</span>
-          </div>
-          <div class="tile-face tile-back clock-face">
-            <span class="tile-kicker">YEAR PROGRESS</span>
-            <span class="tile-metric" id="year-progress">--%</span>
-            <span class="tile-label" id="year-label">2026</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2x2: GitHub -->
-      <a
-        href="https://github.com/zhucebuniao"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="tile tile-md accent"
-        data-tilt
-      >
-        <span class="tile-glyph">{'{ }'}</span>
-        <span class="tile-label">@zhucebuniao</span>
-      </a>
-
-      <!-- 1x1: TypeMaster -->
-      <a
-        href="https://github.com/zhucebuniao/typemaster"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="tile tile-sm accent"
-        data-tilt
-        aria-label="TypeMaster"
-        title="TypeMaster"
-      >
-        <span class="tile-sm-icon">Aa</span>
-      </a>
-
-      <!-- 1x1: Mobile Game -->
-      <a
-        href="https://github.com/zhucebuniao/mobile-game"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="tile tile-sm accent"
-        data-tilt
-        aria-label="Mobile Game"
-        title="Mobile Game"
-      >
-        <span class="tile-sm-icon">▶</span>
-      </a>
-
-      <!-- 1x1: Accent Color Switcher -->
-      <button
-        type="button"
-        class="tile tile-sm accent-btn"
-        id="accent-toggle"
-        data-tilt
-        aria-label="Switch Accent Color"
-        title="切换主题色"
-      >
-        <span class="tile-sm-icon">■</span>
-      </button>
-
-      <!-- 1x1: larsfaye.com -->
-      <a
-        href="https://larsfaye.com"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="tile tile-sm accent"
-        data-tilt
-        aria-label="larsfaye.com"
-        title="larsfaye.com"
-      >
-        <span class="tile-sm-icon">↗</span>
-      </a>
-    </section>
-
-    <footer class="wp-footer">
-      <span class="accent-name" id="accent-name">Cobalt</span>
-      <a href="/cube/" class="all-apps-btn" data-internal aria-label="Enter 3D Cube">→</a>
-    </footer>
-  </main>
+      </aside>
+    </div>
+  </div>
 
   <script>
     import '../scripts/wp.ts';

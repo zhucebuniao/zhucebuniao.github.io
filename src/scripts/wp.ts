@@ -8,29 +8,73 @@ const ACCENTS = [
 ] as const;
 
 const STORAGE_KEY_2048 = 'space_2048_state_v1';
+const STORAGE_KEY_ACCENT = 'wp_accent_idx';
+const STORAGE_KEY_PINNED = 'wp_pinned_apps_v1';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* 1. Accent color persistence */
-let accentIdx = Number(localStorage.getItem('wp_accent_idx') || '0') % ACCENTS.length;
+/* 0. Subtle tactile Web Audio click + vibration */
+let audioCtx: AudioContext | null = null;
+
+function playTap(pitch = 420) {
+  if ('vibrate' in navigator) {
+    try {
+      navigator.vibrate(6);
+    } catch {
+      // Ignore vibrate restriction
+    }
+  }
+  try {
+    const Ctor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    if (!audioCtx) audioCtx = new Ctor();
+    if (audioCtx.state === 'suspended') void audioCtx.resume().catch(() => {});
+    if (audioCtx.state !== 'running') return;
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(120, now + 0.028);
+    gain.gain.setValueAtTime(0.055, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.036);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/* 1. Accent color persistence + theme-color sync */
+let accentIdx = Number(localStorage.getItem(STORAGE_KEY_ACCENT) || '0') % ACCENTS.length;
 if (Number.isNaN(accentIdx) || accentIdx < 0) accentIdx = 0;
 const accentNameEl = document.getElementById('accent-name');
+const metaThemeColor = document.getElementById('meta-theme-color');
 
 function applyAccent(idx: number) {
-  const c = ACCENTS[idx];
+  const c = ACCENTS[idx] ?? ACCENTS[0];
   document.documentElement.style.setProperty('--accent', c.main);
   document.documentElement.style.setProperty('--accent-dim', c.dim);
   if (accentNameEl) accentNameEl.textContent = c.name;
+  metaThemeColor?.setAttribute('content', c.main);
   try {
-    localStorage.setItem('wp_accent_idx', String(idx));
+    localStorage.setItem(STORAGE_KEY_ACCENT, String(idx));
   } catch {
     // Ignore storage quota errors
   }
 }
 applyAccent(accentIdx);
 
-document.getElementById('accent-toggle')?.addEventListener('click', () => {
-  accentIdx = (accentIdx + 1) % ACCENTS.length;
-  applyAccent(accentIdx);
+document.querySelectorAll<HTMLElement>('[data-action="toggle-accent"]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    accentIdx = (accentIdx + 1) % ACCENTS.length;
+    applyAccent(accentIdx);
+    playTap(520);
+  });
 });
 
 /* 2. Read 2048 best score from game2048.ts storage */
@@ -82,7 +126,190 @@ function updateClock() {
 updateClock();
 window.setInterval(updateClock, 15000);
 
-/* 4. WP 3D tilt press effect */
+/* 4. Pin / Unpin apps to Start screen */
+const tileEls = Array.from(document.querySelectorAll<HTMLElement>('#tile-grid [data-app-id]'));
+const pinBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pin-toggle]'));
+
+function loadPinnedSet(): Set<string> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_PINNED);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length > 0) {
+        return new Set(arr.map(String));
+      }
+    }
+  } catch {
+    // Fallback to defaults
+  }
+  return new Set(
+    tileEls
+      .filter((el) => el.dataset.defaultPinned === 'true')
+      .map((el) => el.dataset.appId || ''),
+  );
+}
+
+const pinnedSet = loadPinnedSet();
+
+function syncPinnedUI() {
+  tileEls.forEach((el) => {
+    const id = el.dataset.appId || '';
+    el.hidden = !pinnedSet.has(id);
+  });
+  pinBtns.forEach((btn) => {
+    const id = btn.dataset.pinToggle || '';
+    btn.setAttribute('aria-pressed', String(pinnedSet.has(id)));
+  });
+  try {
+    localStorage.setItem(STORAGE_KEY_PINNED, JSON.stringify(Array.from(pinnedSet)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+syncPinnedUI();
+
+pinBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const id = btn.dataset.pinToggle;
+    if (!id) return;
+    if (pinnedSet.has(id)) {
+      if (pinnedSet.size <= 1) return; // Always keep at least one tile on Start
+      pinnedSet.delete(id);
+    } else {
+      pinnedSet.add(id);
+    }
+    syncPinnedUI();
+    playTap(480);
+  });
+});
+
+/* 5. Dual-Pane Start <-> All Apps swipe & button switching */
+const pager = document.getElementById('wp-pager');
+const pageIndicator = document.getElementById('page-indicator');
+let currentPane: 0 | 1 = 0;
+
+function setPane(next: 0 | 1) {
+  currentPane = next;
+  if (pager) {
+    pager.dataset.pane = String(next);
+    pager.style.setProperty('--pager-x', next === 0 ? '0%' : '-50%');
+  }
+  if (pageIndicator) {
+    pageIndicator.textContent = next === 0 ? 'START' : 'APPS';
+  }
+}
+
+document.getElementById('to-all-apps')?.addEventListener('click', () => {
+  setPane(1);
+  playTap(360);
+});
+
+document.getElementById('to-start')?.addEventListener('click', () => {
+  setPane(0);
+  playTap(360);
+});
+
+document.querySelectorAll<HTMLElement>('[data-jump-start]').forEach((el) => {
+  el.addEventListener('click', () => {
+    setPane(0);
+    playTap(380);
+  });
+});
+
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement?.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight' && currentPane === 0) setPane(1);
+  if (e.key === 'ArrowLeft' && currentPane === 1) setPane(0);
+});
+
+// Touch swipe with vertical-scroll protection
+let swipeStartX = 0;
+let swipeStartY = 0;
+let swipeAxis: 'x' | 'y' | null = null;
+let swipeActive = false;
+let swipeDx = 0;
+
+pager?.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input')) return;
+    swipeStartX = e.touches[0].clientX;
+    swipeStartY = e.touches[0].clientY;
+    swipeAxis = null;
+    swipeActive = true;
+    swipeDx = 0;
+  },
+  { passive: true },
+);
+
+pager?.addEventListener(
+  'touchmove',
+  (e) => {
+    if (!swipeActive || e.touches.length !== 1 || !pager) return;
+    const dx = e.touches[0].clientX - swipeStartX;
+    const dy = e.touches[0].clientY - swipeStartY;
+
+    if (!swipeAxis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      swipeAxis = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'x' : 'y';
+      if (swipeAxis === 'x') pager.classList.add('is-dragging');
+    }
+
+    if (swipeAxis !== 'x') return;
+    swipeDx = dx;
+    const base = currentPane === 0 ? 0 : -50;
+    const shellW = pager.clientWidth / 2 || window.innerWidth;
+    let deltaPct = (dx / shellW) * 50;
+    // Resistance at outer edges
+    if ((currentPane === 0 && deltaPct > 0) || (currentPane === 1 && deltaPct < 0)) {
+      deltaPct *= 0.25;
+    }
+    pager.style.setProperty('--pager-x', `${(base + deltaPct).toFixed(2)}%`);
+  },
+  { passive: true },
+);
+
+const finishSwipe = () => {
+  if (!swipeActive || !pager) return;
+  swipeActive = false;
+  pager.classList.remove('is-dragging');
+  if (swipeAxis === 'x') {
+    const threshold = Math.min(84, window.innerWidth * 0.2);
+    if (currentPane === 0 && swipeDx < -threshold) {
+      setPane(1);
+    } else if (currentPane === 1 && swipeDx > threshold) {
+      setPane(0);
+    } else {
+      setPane(currentPane);
+    }
+  }
+  swipeAxis = null;
+};
+
+pager?.addEventListener('touchend', finishSwipe, { passive: true });
+pager?.addEventListener('touchcancel', finishSwipe, { passive: true });
+
+/* 6. All Apps instant search */
+const searchInput = document.getElementById('apps-search') as HTMLInputElement | null;
+const appGroups = Array.from(document.querySelectorAll<HTMLElement>('.app-group'));
+
+searchInput?.addEventListener('input', () => {
+  const q = searchInput.value.trim().toLowerCase();
+  appGroups.forEach((group) => {
+    const rows = Array.from(group.querySelectorAll<HTMLElement>('.app-row'));
+    let visibleCount = 0;
+    rows.forEach((row) => {
+      const match = !q || (row.dataset.search || '').includes(q);
+      row.hidden = !match;
+      if (match) visibleCount++;
+    });
+    group.hidden = visibleCount === 0;
+  });
+});
+
+/* 7. WP 3D tilt press effect + Live Tile flips */
 if (!reducedMotion) {
   document.querySelectorAll<HTMLElement>('[data-tilt]').forEach((tile) => {
     tile.addEventListener('pointerdown', (e) => {
@@ -100,34 +327,44 @@ if (!reducedMotion) {
     tile.addEventListener('pointercancel', reset);
   });
 
-  /* 5. Staggered Live Tile flips */
   const liveTiles = Array.from(document.querySelectorAll<HTMLElement>('[data-live-tile]'));
   liveTiles.forEach((tile, i) => {
     window.setTimeout(() => {
       window.setInterval(() => {
-        tile.classList.toggle('is-flipped');
+        if (currentPane === 0) tile.classList.toggle('is-flipped');
       }, 5500 + i * 1800);
     }, 2200 + i * 1400);
   });
 }
 
-/* 6. Turnstile exit transition for internal links + bfcache restore */
-const shell = document.getElementById('wp-shell');
+/* 8. Turnstile exit transition for internal links + bfcache restore */
+const viewport = document.getElementById('wp-viewport');
 
 window.addEventListener('pageshow', () => {
-  shell?.classList.remove('is-leaving');
+  viewport?.classList.remove('is-leaving');
   updateBestScore();
 });
 
 document.querySelectorAll<HTMLAnchorElement>('a[data-internal]').forEach((link) => {
   link.addEventListener('click', (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || reducedMotion) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    playTap(400);
+    if (reducedMotion) return;
     e.preventDefault();
     const href = link.getAttribute('href');
     if (!href) return;
-    shell?.classList.add('is-leaving');
+    viewport?.classList.add('is-leaving');
     window.setTimeout(() => {
       window.location.href = href;
     }, 240);
   });
 });
+
+/* 9. Offline PWA Service Worker registration */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Ignore SW registration failure in unsupported environments
+    });
+  });
+}
