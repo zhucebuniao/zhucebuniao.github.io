@@ -1,10 +1,148 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
+import '../styles/wp.css';
 ---
-<BaseLayout title="3×3" description="Deep-space 3×3 Rubik's Cube">
-  <canvas id="cube-canvas" data-next-url="/2048/" aria-label="3×3 Rubik's Cube"></canvas>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="color-scheme" content="dark" />
+  <title>Start · zhucebuniao</title>
+  <meta name="description" content="Windows Phone Metro Start Screen" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='14' y='14' width='32' height='32' fill='%230050EF'/><rect x='54' y='14' width='32' height='32' fill='%230050EF'/><rect x='14' y='54' width='32' height='32' fill='%230050EF'/><rect x='54' y='54' width='32' height='32' fill='%230050EF'/></svg>" />
+</head>
+<body>
+  <main class="wp-shell" id="wp-shell">
+    <header class="wp-status" aria-hidden="true">
+      <div class="wp-signals">
+        <span class="bar b1"></span>
+        <span class="bar b2"></span>
+        <span class="bar b3"></span>
+        <span class="bar b4"></span>
+        <span class="wp-net">5G</span>
+      </div>
+      <span class="wp-clock-mini" id="status-clock">00:00</span>
+    </header>
+
+    <section class="tile-grid" aria-label="Start tiles">
+      <!-- 4x2: 2048 Live Tile -->
+      <a href="/2048/" class="tile tile-wide accent" data-tilt data-live-tile data-internal>
+        <div class="tile-flip">
+          <div class="tile-face tile-front">
+            <span class="tile-hero">2048</span>
+            <span class="tile-label">2048</span>
+          </div>
+          <div class="tile-face tile-back">
+            <span class="tile-kicker">BEST SCORE</span>
+            <span class="tile-metric" id="score-2048">0</span>
+            <span class="tile-label">Tap to continue</span>
+          </div>
+        </div>
+      </a>
+
+      <!-- 2x2: 3x3 Rubik's Cube -->
+      <a href="/cube/" class="tile tile-md tile-dark" data-tilt data-internal>
+        <div class="mini-cube-stage" aria-hidden="true">
+          <div class="mini-cube">
+            <span class="face f-front"></span>
+            <span class="face f-back"></span>
+            <span class="face f-right"></span>
+            <span class="face f-left"></span>
+            <span class="face f-top"></span>
+            <span class="face f-bottom"></span>
+          </div>
+        </div>
+        <span class="tile-label">3×3 Cube</span>
+      </a>
+
+      <!-- 2x2: Live Clock -->
+      <div class="tile tile-md accent-dim" data-tilt data-live-tile>
+        <div class="tile-flip">
+          <div class="tile-face tile-front clock-face">
+            <span class="clock-time" id="tile-clock">00:00</span>
+            <span class="clock-date" id="tile-date">---</span>
+            <span class="tile-label">Clock</span>
+          </div>
+          <div class="tile-face tile-back clock-face">
+            <span class="tile-kicker">YEAR PROGRESS</span>
+            <span class="tile-metric" id="year-progress">--%</span>
+            <span class="tile-label" id="year-label">2026</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2x2: GitHub -->
+      <a
+        href="https://github.com/zhucebuniao"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="tile tile-md accent"
+        data-tilt
+      >
+        <span class="tile-glyph">{'{ }'}</span>
+        <span class="tile-label">@zhucebuniao</span>
+      </a>
+
+      <!-- 1x1: TypeMaster -->
+      <a
+        href="https://github.com/zhucebuniao/typemaster"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="tile tile-sm accent"
+        data-tilt
+        aria-label="TypeMaster"
+        title="TypeMaster"
+      >
+        <span class="tile-sm-icon">Aa</span>
+      </a>
+
+      <!-- 1x1: Mobile Game -->
+      <a
+        href="https://github.com/zhucebuniao/mobile-game"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="tile tile-sm accent"
+        data-tilt
+        aria-label="Mobile Game"
+        title="Mobile Game"
+      >
+        <span class="tile-sm-icon">▶</span>
+      </a>
+
+      <!-- 1x1: Accent Color Switcher -->
+      <button
+        type="button"
+        class="tile tile-sm accent-btn"
+        id="accent-toggle"
+        data-tilt
+        aria-label="Switch Accent Color"
+        title="切换主题色"
+      >
+        <span class="tile-sm-icon">■</span>
+      </button>
+
+      <!-- 1x1: larsfaye.com -->
+      <a
+        href="https://larsfaye.com"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="tile tile-sm accent"
+        data-tilt
+        aria-label="larsfaye.com"
+        title="larsfaye.com"
+      >
+        <span class="tile-sm-icon">↗</span>
+      </a>
+    </section>
+
+    <footer class="wp-footer">
+      <span class="accent-name" id="accent-name">Cobalt</span>
+      <a href="/cube/" class="all-apps-btn" data-internal aria-label="Enter 3D Cube">→</a>
+    </footer>
+  </main>
 
   <script>
-    import '../scripts/cube.ts';
+    import '../scripts/wp.ts';
   </script>
-</BaseLayout>
+</body>
+</html>

@@ -1,0 +1,279 @@
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --fg: #ffffff;
+  --accent: #0050ef;
+  --accent-dim: #003ab0;
+  --gap: 8px;
+  --pad: 16px;
+  --shell-w: min(100vw, 440px);
+  --cell: calc((var(--shell-w) - var(--pad) * 2 - var(--gap) * 3) / 4);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.wp-shell {
+  width: var(--shell-w);
+  margin: 0 auto;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) var(--pad) calc(32px + env(safe-area-inset-bottom, 0px));
+  perspective: 1200px;
+  transition: transform 0.28s cubic-bezier(0.4, 0, 1, 1), opacity 0.26s ease;
+  transform-origin: left center;
+}
+
+/* Turnstile exit transition */
+.wp-shell.is-leaving {
+  transform: rotateY(-38deg) translateX(-24px);
+  opacity: 0;
+}
+
+/* Status bar */
+.wp-status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+  margin-bottom: 14px;
+}
+
+.wp-signals {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.wp-signals .bar {
+  width: 3px;
+  background: var(--fg);
+}
+.wp-signals .b1 { height: 4px; }
+.wp-signals .b2 { height: 7px; }
+.wp-signals .b3 { height: 10px; }
+.wp-signals .b4 { height: 13px; }
+.wp-net {
+  margin-left: 6px;
+  font-size: 11px;
+}
+
+/* 4-column Metro grid */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: var(--cell);
+  gap: var(--gap);
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: var(--fg);
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  transition: transform 0.14s ease-out, background-color 0.25s ease;
+  will-change: transform;
+}
+
+.tile-sm { grid-column: span 1; grid-row: span 1; }
+.tile-md { grid-column: span 2; grid-row: span 2; }
+.tile-wide { grid-column: span 4; grid-row: span 2; }
+
+.accent { background: var(--accent); }
+.accent-dim { background: var(--accent-dim); }
+.tile-dark {
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.accent-btn {
+  background: #1d1d1d;
+  border: 2px solid var(--accent);
+}
+
+.tile-label {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.tile-hero {
+  font-size: 56px;
+  font-weight: 200;
+  letter-spacing: -0.03em;
+}
+
+.tile-glyph {
+  font-size: 40px;
+  font-weight: 200;
+  opacity: 0.92;
+}
+
+.tile-sm-icon {
+  font-size: 24px;
+  font-weight: 300;
+}
+
+.tile-kicker {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  opacity: 0.78;
+}
+
+.tile-metric {
+  font-size: 42px;
+  font-weight: 200;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Live Tile 3D flip */
+.tile-flip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tile.is-flipped .tile-flip {
+  transform: rotateX(180deg);
+}
+
+.tile-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.tile-back {
+  transform: rotateX(180deg);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+/* Clock typography */
+.clock-face {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 14px 12px;
+}
+
+.clock-time {
+  font-size: 38px;
+  font-weight: 200;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-date {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.82;
+}
+
+/* Mini CSS 3D Rubik's Cube */
+.mini-cube-stage {
+  width: 48px;
+  height: 48px;
+  perspective: 260px;
+}
+
+.mini-cube {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  animation: spinCube 9s linear infinite;
+}
+
+.mini-cube .face {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #0b0b0e;
+  background-image:
+    linear-gradient(to right, transparent 31%, #0b0b0e 31%, #0b0b0e 35%, transparent 35%, transparent 65%, #0b0b0e 65%, #0b0b0e 69%, transparent 69%),
+    linear-gradient(to bottom, transparent 31%, #0b0b0e 31%, #0b0b0e 35%, transparent 35%, transparent 65%, #0b0b0e 65%, #0b0b0e 69%, transparent 69%);
+}
+
+.f-front  { background-color: #ef4444; transform: translateZ(24px); }
+.f-back   { background-color: #f97316; transform: rotateY(180deg) translateZ(24px); }
+.f-right  { background-color: #22c55e; transform: rotateY(90deg) translateZ(24px); }
+.f-left   { background-color: #3b82f6; transform: rotateY(-90deg) translateZ(24px); }
+.f-top    { background-color: #f8fafc; transform: rotateX(90deg) translateZ(24px); }
+.f-bottom { background-color: #eab308; transform: rotateX(-90deg) translateZ(24px); }
+
+@keyframes spinCube {
+  from { transform: rotateX(-24deg) rotateY(0deg); }
+  to   { transform: rotateX(-24deg) rotateY(360deg); }
+}
+
+/* Footer */
+.wp-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 20px;
+}
+
+.accent-name {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+
+.all-apps-btn {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--fg);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--fg);
+  text-decoration: none;
+  font-size: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-cube { animation: none; transform: rotateX(-24deg) rotateY(32deg); }
+  .tile-flip,
+  .wp-shell { transition: none; }
+}

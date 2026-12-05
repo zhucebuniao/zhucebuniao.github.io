@@ -1,0 +1,10 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout title="3×3" description="Deep-space 3×3 Rubik's Cube">
+  <canvas id="cube-canvas" data-next-url="/" aria-label="3×3 Rubik's Cube"></canvas>
+
+  <script>
+    import '../scripts/cube.ts';
+  </script>
+</BaseLayout>
