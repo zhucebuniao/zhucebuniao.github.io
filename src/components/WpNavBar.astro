@@ -1,0 +1,103 @@
+---
+interface Props {
+  active?: 'start' | 'sh' | 'sub';
+}
+
+const { active = 'sub' } = Astro.props;
+---
+
+<nav class="wp-sys-nav" aria-label="Windows Phone navigation bar" data-wp-nav>
+  <button type="button" class="wp-nav-key" data-nav="back" aria-label="Back" title="Back">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+      <path d="M19 12H5" />
+      <path d="M11 6l-6 6 6 6" />
+    </svg>
+  </button>
+
+  <a
+    href="/"
+    class={`wp-nav-key ${active === 'start' ? 'is-active' : ''}`}
+    data-nav="home"
+    aria-label="Start"
+    title="Start"
+  >
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M3 5.5L10.5 4.4V11.3H3V5.5ZM11.7 4.2L21 2.8V11.3H11.7V4.2ZM3 12.6H10.5V19.6L3 18.5V12.6ZM11.7 12.6H21V21.2L11.7 19.8V12.6Z" />
+    </svg>
+  </a>
+
+  <a
+    href="/sh/"
+    class={`wp-nav-key ${active === 'sh' ? 'is-active' : ''}`}
+    data-nav="search"
+    aria-label="Search & Terminal"
+    title="Search & Terminal (/sh/)"
+  >
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+    </svg>
+  </a>
+</nav>
+
+<style>
+  .wp-sys-nav {
+    position: fixed;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: min(100vw, 480px);
+    height: calc(48px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: rgba(0, 0, 0, 0.94);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    align-items: center;
+    z-index: 90;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .wp-nav-key {
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.86);
+    background: transparent;
+    border: none;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.12s ease, color 0.15s ease, background-color 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .wp-nav-key:active {
+    transform: scale(0.88);
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .wp-nav-key.is-active {
+    color: var(--accent, #0050ef);
+  }
+</style>
+
+<script>
+  const backBtn = document.querySelector<HTMLButtonElement>('[data-wp-nav] [data-nav="back"]');
+  backBtn?.addEventListener('click', () => {
+    if ('vibrate' in navigator && localStorage.getItem('wp_haptics_v1') !== 'off') {
+      try {
+        navigator.vibrate(6);
+      } catch {
+        // ignore
+      }
+    }
+    if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) {
+      window.history.back();
+    } else {
+      window.location.href = '/';
+    }
+  });
+</script>

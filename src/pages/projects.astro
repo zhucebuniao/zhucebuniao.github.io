@@ -1,6 +1,7 @@
 ---
 import '../styles/projects.css';
 import githubData from '../data/github.json';
+import WpNavBar from '../components/WpNavBar.astro';
 
 const maxDayCount = Math.max(1, ...githubData.days.map((d) => d.count));
 function heatLevel(count: number): number {
@@ -28,17 +29,24 @@ const featured = [
     external: false,
   },
   {
+    name: 'Metro Snake',
+    tag: 'Arcade · Local',
+    desc: 'One-handed retro Snake with touch swipe, D-pad, and Live Tile high score sync.',
+    href: '/snake/',
+    external: false,
+  },
+  {
+    name: 'Focus & Notes',
+    tag: 'Utilities · Local',
+    desc: 'Metro Pomodoro with procedural rain noise and offline Markdown quick notes.',
+    href: '/focus/',
+    external: false,
+  },
+  {
     name: 'TypeMaster',
     tag: 'HTML · GitHub',
     desc: 'Web-based typing speed and accuracy practice tool.',
     href: 'https://github.com/zhucebuniao/typemaster',
-    external: true,
-  },
-  {
-    name: 'Mobile Game',
-    tag: 'Vue · GitHub',
-    desc: 'Mobile-first browser game experiment.',
-    href: 'https://github.com/zhucebuniao/mobile-game',
     external: true,
   },
 ];
@@ -54,23 +62,20 @@ const languages = Array.from(
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" id="meta-theme-color" content="#0050ef" />
-  <title>projects · zhucebuniao</title>
+  <title>projects · WP</title>
   <meta name="description" content="Windows Phone Panorama Projects Hub" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
 </head>
 <body>
-  <div class="pano-shell" id="pano-shell">
+  <div class="pano-shell" id="pano-shell" style="padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));">
     <div class="pano-bg" id="pano-bg" aria-hidden="true"></div>
 
-    <!-- Oversized WP Panorama Title (scrolls slower for parallax depth) -->
     <header class="pano-header">
       <h1 class="pano-title" id="pano-title">projects</h1>
     </header>
 
-    <!-- Horizontally scrollable Panorama sections -->
     <main class="pano-track" id="pano-track" aria-label="Projects panorama">
-      <!-- Section 1: Featured -->
       <section class="pano-section" aria-labelledby="sec-featured">
         <h2 class="sec-heading" id="sec-featured">featured</h2>
         <div class="card-stack">
@@ -94,7 +99,6 @@ const languages = Array.from(
         </div>
       </section>
 
-      <!-- Section 2: Repositories -->
       <section class="pano-section" aria-labelledby="sec-repos">
         <h2 class="sec-heading" id="sec-repos">repositories</h2>
         <div class="repo-list">
@@ -116,7 +120,6 @@ const languages = Array.from(
         </div>
       </section>
 
-      <!-- Section 3: Activity -->
       <section class="pano-section" aria-labelledby="sec-activity">
         <h2 class="sec-heading" id="sec-activity">activity</h2>
         <div class="stat-grid">
@@ -147,26 +150,9 @@ const languages = Array.from(
         </div>
       </section>
     </main>
-
-    <!-- Bottom WP AppBar -->
-    <nav class="wp-appbar" aria-label="Navigation">
-      <a href="/" class="appbar-btn" aria-label="Back to Start" title="Start">
-        <span class="appbar-circle">←</span>
-        <span class="appbar-text">start</span>
-      </a>
-      <a
-        href={`https://github.com/${githubData.username}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="appbar-btn"
-        aria-label="Open GitHub"
-        title="GitHub"
-      >
-        <span class="appbar-circle">↗</span>
-        <span class="appbar-text">github</span>
-      </a>
-    </nav>
   </div>
+
+  <WpNavBar />
 
   <script>
     import '../scripts/projects.ts';
