@@ -13,7 +13,7 @@ export interface AppEntry {
   variant: TileVariant;
   kind: AppKind;
   defaultPinned: boolean;
-  live?: '2048' | 'clock' | 'cube' | 'github';
+  live?: '2048' | 'clock' | 'cube' | 'github' | 'notes' | 'focus' | 'snake';
   action?: 'toggle-accent' | 'toggle-wallpaper';
 }
 
@@ -54,6 +54,30 @@ export const APPS: AppEntry[] = [
     live: 'clock',
   },
   {
+    id: 'notes',
+    title: 'Notes',
+    subtitle: 'Offline Markdown quick notes',
+    href: '/notes/',
+    icon: '✎',
+    tileSize: 'md',
+    variant: 'accent',
+    kind: 'app',
+    defaultPinned: true,
+    live: 'notes',
+  },
+  {
+    id: 'focus',
+    title: 'Focus',
+    subtitle: 'Pomodoro & rain ambient noise',
+    href: '/focus/',
+    icon: '◎',
+    tileSize: 'md',
+    variant: 'accent-dim',
+    kind: 'app',
+    defaultPinned: true,
+    live: 'focus',
+  },
+  {
     id: 'github',
     title: 'GitHub',
     subtitle: '12-week activity heatmap',
@@ -67,13 +91,36 @@ export const APPS: AppEntry[] = [
     live: 'github',
   },
   {
+    id: 'snake',
+    title: 'Snake',
+    subtitle: 'One-handed Metro arcade',
+    href: '/snake/',
+    icon: '◈',
+    tileSize: 'md',
+    variant: 'accent',
+    kind: 'game',
+    defaultPinned: true,
+    live: 'snake',
+  },
+  {
     id: 'projects',
     title: 'Projects',
     subtitle: 'Panorama repository hub',
     href: '/projects/',
     icon: '▦',
     tileSize: 'md',
-    variant: 'accent',
+    variant: 'accent-dim',
+    kind: 'app',
+    defaultPinned: true,
+  },
+  {
+    id: 'sh',
+    title: 'Terminal',
+    subtitle: 'wp / sh command console',
+    href: '/sh/',
+    icon: '>_',
+    tileSize: 'sm',
+    variant: 'dark',
     kind: 'app',
     defaultPinned: true,
   },
@@ -120,7 +167,7 @@ export const APPS: AppEntry[] = [
     tileSize: 'sm',
     variant: 'accent-dim',
     kind: 'action',
-    defaultPinned: true,
+    defaultPinned: false,
     action: 'toggle-wallpaper',
   },
 ];

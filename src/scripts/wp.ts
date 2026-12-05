@@ -18,11 +18,18 @@ const TILE_SIZES = ['sm', 'md', 'wide'] as const;
 type TileSize = (typeof TILE_SIZES)[number];
 
 const STORAGE_KEY_2048 = 'space_2048_state_v1';
+const STORAGE_KEY_NOTES = 'wp_notes_v1';
+const STORAGE_KEY_FOCUS = 'wp_focus_v1';
+const STORAGE_KEY_SNAKE = 'wp_snake_best_v1';
 const STORAGE_KEY_ACCENT = 'wp_accent_idx';
 const STORAGE_KEY_WALLPAPER = 'wp_wallpaper_idx_v1';
-const STORAGE_KEY_PINNED = 'wp_pinned_apps_v1';
+const STORAGE_KEY_PINNED = 'wp_pinned_apps_v2';
 const STORAGE_KEY_SIZES = 'wp_tile_sizes_v1';
-const STORAGE_KEY_ORDER = 'wp_tile_order_v1';
+const STORAGE_KEY_ORDER = 'wp_tile_order_v2';
+const STORAGE_KEY_SOUND = 'wp_sound_v1';
+const STORAGE_KEY_HAPTICS = 'wp_haptics_v1';
+const STORAGE_KEY_LOCKSCREEN = 'wp_lockscreen_v1';
+const SESSION_KEY_UNLOCKED = 'wp_unlocked_v1';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const viewport = document.getElementById('wp-viewport');
@@ -31,18 +38,22 @@ const tileGrid = document.getElementById('tile-grid');
 const editBar = document.getElementById('wp-edit-bar');
 
 let isEditing = false;
+let soundEnabled = localStorage.getItem(STORAGE_KEY_SOUND) !== 'off';
+let hapticsEnabled = localStorage.getItem(STORAGE_KEY_HAPTICS) !== 'off';
+let lockScreenEnabled = localStorage.getItem(STORAGE_KEY_LOCKSCREEN) !== 'off';
 
 /* 0. Subtle tactile Web Audio click + vibration */
 let audioCtx: AudioContext | null = null;
 
 function playTap(pitch = 420) {
-  if ('vibrate' in navigator) {
+  if (hapticsEnabled && 'vibrate' in navigator) {
     try {
       navigator.vibrate(6);
     } catch {
-      // Ignore vibrate restriction
+      // Ignore
     }
   }
+  if (!soundEnabled) return;
   try {
     const Ctor =
       window.AudioContext ||
@@ -69,10 +80,11 @@ function playTap(pitch = 420) {
   }
 }
 
-/* 1. Accent color persistence + theme-color sync */
+/* 1. Accent color persistence */
 let accentIdx = Number(localStorage.getItem(STORAGE_KEY_ACCENT) || '0') % ACCENTS.length;
 if (Number.isNaN(accentIdx) || accentIdx < 0) accentIdx = 0;
 const accentNameEl = document.getElementById('accent-name');
+const acAccentLbl = document.getElementById('ac-accent-lbl');
 const metaThemeColor = document.getElementById('meta-theme-color');
 
 function applyAccent(idx: number) {
@@ -80,21 +92,26 @@ function applyAccent(idx: number) {
   document.documentElement.style.setProperty('--accent', c.main);
   document.documentElement.style.setProperty('--accent-dim', c.dim);
   if (accentNameEl) accentNameEl.textContent = c.name;
+  if (acAccentLbl) acAccentLbl.textContent = c.name;
   metaThemeColor?.setAttribute('content', c.main);
   try {
     localStorage.setItem(STORAGE_KEY_ACCENT, String(idx));
   } catch {
-    // Ignore storage quota errors
+    // Ignore
   }
 }
 applyAccent(accentIdx);
 
+function cycleAccent() {
+  accentIdx = (accentIdx + 1) % ACCENTS.length;
+  applyAccent(accentIdx);
+  playTap(520);
+}
+
 document.querySelectorAll<HTMLElement>('[data-action="toggle-accent"]').forEach((btn) => {
   btn.addEventListener('click', () => {
     if (isEditing) return;
-    accentIdx = (accentIdx + 1) % ACCENTS.length;
-    applyAccent(accentIdx);
-    playTap(520);
+    cycleAccent();
   });
 });
 
@@ -102,6 +119,7 @@ document.querySelectorAll<HTMLElement>('[data-action="toggle-accent"]').forEach(
 let wallpaperIdx = Number(localStorage.getItem(STORAGE_KEY_WALLPAPER) || '0') % WALLPAPERS.length;
 if (Number.isNaN(wallpaperIdx) || wallpaperIdx < 0) wallpaperIdx = 0;
 const wallpaperNameEl = document.getElementById('wallpaper-name');
+const acWallpaperLbl = document.getElementById('ac-wallpaper-lbl');
 
 function applyWallpaper(idx: number) {
   const wp = WALLPAPERS[idx] ?? WALLPAPERS[0];
@@ -112,20 +130,25 @@ function applyWallpaper(idx: number) {
     viewport?.setAttribute('data-wallpaper', 'off');
   }
   if (wallpaperNameEl) wallpaperNameEl.textContent = wp.name;
+  if (acWallpaperLbl) acWallpaperLbl.textContent = wp.name === 'Pure Black' ? 'Black' : 'Photo';
   try {
     localStorage.setItem(STORAGE_KEY_WALLPAPER, String(idx));
   } catch {
-    // Ignore storage quota errors
+    // Ignore
   }
 }
 applyWallpaper(wallpaperIdx);
 
+function cycleWallpaper() {
+  wallpaperIdx = (wallpaperIdx + 1) % WALLPAPERS.length;
+  applyWallpaper(wallpaperIdx);
+  playTap(460);
+}
+
 document.querySelectorAll<HTMLElement>('[data-action="toggle-wallpaper"]').forEach((btn) => {
   btn.addEventListener('click', () => {
     if (isEditing) return;
-    wallpaperIdx = (wallpaperIdx + 1) % WALLPAPERS.length;
-    applyWallpaper(wallpaperIdx);
-    playTap(460);
+    cycleWallpaper();
   });
 });
 
@@ -139,29 +162,79 @@ startPane?.addEventListener(
   { passive: true },
 );
 
-/* 3. Read 2048 best score from game2048.ts storage */
+/* 3. Sync Live Tile Data (2048, Notes, Focus, Snake) */
 const scoreEl = document.getElementById('score-2048');
-function updateBestScore() {
-  if (!scoreEl) return;
+const lock2048 = document.getElementById('lock-2048');
+const tileNoteTitle = document.getElementById('tile-note-title');
+const tileNoteBody = document.getElementById('tile-note-body');
+const lockNote = document.getElementById('lock-note');
+const tileFocusMins = document.getElementById('tile-focus-mins');
+const lockFocus = document.getElementById('lock-focus');
+const acFocusVal = document.getElementById('ac-focus-val');
+const tileSnakeBest = document.getElementById('tile-snake-best');
+
+function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function syncLiveTileData() {
+  // 2048 best
+  let best2048 = 0;
   try {
     const raw = localStorage.getItem(STORAGE_KEY_2048);
-    if (!raw) {
-      scoreEl.textContent = '0';
-      return;
-    }
-    const parsed = JSON.parse(raw) as { best?: unknown };
-    const best = Number(parsed.best) || 0;
-    scoreEl.textContent = best.toLocaleString();
+    if (raw) best2048 = Number((JSON.parse(raw) as { best?: unknown }).best) || 0;
   } catch {
-    scoreEl.textContent = '0';
+    best2048 = 0;
   }
+  if (scoreEl) scoreEl.textContent = best2048.toLocaleString();
+  if (lock2048) lock2048.textContent = `2048 ${best2048.toLocaleString()}`;
+
+  // Notes pinned snippet
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NOTES);
+    if (raw) {
+      const list = JSON.parse(raw) as Array<{ title?: string; body?: string; pinned?: boolean }>;
+      if (Array.isArray(list) && list.length > 0) {
+        const picked = list.find((n) => n.pinned) ?? list[0];
+        const title = (picked.title || '').trim() || 'Quick Note';
+        const body = (picked.body || '').trim() || 'Tap to write...';
+        if (tileNoteTitle) tileNoteTitle.textContent = title;
+        if (tileNoteBody) tileNoteBody.textContent = body;
+        if (lockNote) lockNote.textContent = `📌 ${title}: ${body.replace(/\s+/g, ' ')}`;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // Focus today mins
+  let focusMins = 0;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_FOCUS);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { date?: string; minutes?: number };
+      if (parsed.date === todayKey()) focusMins = Number(parsed.minutes) || 0;
+    }
+  } catch {
+    focusMins = 0;
+  }
+  if (tileFocusMins) tileFocusMins.textContent = `${focusMins}m`;
+  if (lockFocus) lockFocus.textContent = `Focus ${focusMins}m`;
+  if (acFocusVal) acFocusVal.textContent = `${focusMins}m`;
+
+  // Snake best
+  const snakeBest = Number(localStorage.getItem(STORAGE_KEY_SNAKE) || '0') || 0;
+  if (tileSnakeBest) tileSnakeBest.textContent = String(snakeBest);
 }
-updateBestScore();
+syncLiveTileData();
 
 /* 4. Live clock & year progress */
 const statusClock = document.getElementById('status-clock');
 const tileClock = document.getElementById('tile-clock');
 const tileDate = document.getElementById('tile-date');
+const lockTime = document.getElementById('lock-time');
+const lockDate = document.getElementById('lock-date');
 const yearProgressEl = document.getElementById('year-progress');
 const yearLabelEl = document.getElementById('year-label');
 
@@ -170,15 +243,23 @@ function updateClock() {
   const hh = String(now.getHours()).padStart(2, '0');
   const mm = String(now.getMinutes()).padStart(2, '0');
   const timeStr = `${hh}:${mm}`;
+  const shortDate = now.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+  const longDate = now.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+
   if (statusClock) statusClock.textContent = timeStr;
   if (tileClock) tileClock.textContent = timeStr;
-  if (tileDate) {
-    tileDate.textContent = now.toLocaleDateString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    });
-  }
+  if (tileDate) tileDate.textContent = shortDate;
+  if (lockTime) lockTime.textContent = timeStr;
+  if (lockDate) lockDate.textContent = longDate;
+
   const start = new Date(now.getFullYear(), 0, 1).getTime();
   const end = new Date(now.getFullYear() + 1, 0, 1).getTime();
   const pct = Math.floor(((now.getTime() - start) / (end - start)) * 100);
@@ -188,7 +269,172 @@ function updateClock() {
 updateClock();
 window.setInterval(updateClock, 15000);
 
-/* 5. Pin / Size / Order persistence */
+/* 5. WP 8.1 Swipe-Up Lock Screen */
+const lockScreen = document.getElementById('wp-lockscreen');
+const lockUnlockBtn = document.getElementById('lock-unlock-btn');
+
+function showLockScreen() {
+  if (!lockScreen) return;
+  lockScreen.classList.remove('is-unlocking', 'is-dragging');
+  lockScreen.style.setProperty('--lock-y', '0px');
+  lockScreen.hidden = false;
+  syncLiveTileData();
+}
+
+function unlockScreen() {
+  if (!lockScreen || lockScreen.hidden) return;
+  playTap(580);
+  sessionStorage.setItem(SESSION_KEY_UNLOCKED, '1');
+  if (reducedMotion) {
+    lockScreen.hidden = true;
+    return;
+  }
+  lockScreen.classList.remove('is-dragging');
+  lockScreen.classList.add('is-unlocking');
+  window.setTimeout(() => {
+    lockScreen.hidden = true;
+    lockScreen.classList.remove('is-unlocking');
+    lockScreen.style.setProperty('--lock-y', '0px');
+  }, 340);
+}
+
+if (lockScreenEnabled && sessionStorage.getItem(SESSION_KEY_UNLOCKED) !== '1') {
+  showLockScreen();
+}
+
+lockUnlockBtn?.addEventListener('click', unlockScreen);
+
+let lockStartY = 0;
+let lockDy = 0;
+let lockDragging = false;
+
+lockScreen?.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.touches.length !== 1) return;
+    lockStartY = e.touches[0].clientY;
+    lockDy = 0;
+    lockDragging = true;
+    lockScreen.classList.add('is-dragging');
+  },
+  { passive: true },
+);
+
+lockScreen?.addEventListener(
+  'touchmove',
+  (e) => {
+    if (!lockDragging || e.touches.length !== 1) return;
+    lockDy = Math.min(0, e.touches[0].clientY - lockStartY);
+    lockScreen.style.setProperty('--lock-y', `${lockDy.toFixed(1)}px`);
+  },
+  { passive: true },
+);
+
+const finishLockSwipe = () => {
+  if (!lockDragging || !lockScreen) return;
+  lockDragging = false;
+  lockScreen.classList.remove('is-dragging');
+  if (lockDy < -90) {
+    unlockScreen();
+  } else {
+    lockScreen.style.setProperty('--lock-y', '0px');
+  }
+};
+
+lockScreen?.addEventListener('touchend', finishLockSwipe, { passive: true });
+lockScreen?.addEventListener('touchcancel', finishLockSwipe, { passive: true });
+
+/* 6. Pull-Down Action Center */
+const statusHeader = document.getElementById('wp-status');
+const actionCenter = document.getElementById('wp-action-center');
+const acSoundBtn = document.getElementById('ac-sound');
+const acHapticsBtn = document.getElementById('ac-haptics');
+const acLockToggle = document.getElementById('ac-lock-toggle');
+
+function syncActionCenterUI() {
+  acSoundBtn?.setAttribute('aria-pressed', String(soundEnabled));
+  acHapticsBtn?.setAttribute('aria-pressed', String(hapticsEnabled));
+  if (acLockToggle) {
+    acLockToggle.setAttribute('aria-pressed', String(lockScreenEnabled));
+    acLockToggle.textContent = `Lock screen: ${lockScreenEnabled ? 'ON' : 'OFF'}`;
+  }
+}
+syncActionCenterUI();
+
+function setActionCenter(open: boolean) {
+  if (!actionCenter) return;
+  actionCenter.hidden = !open;
+  if (open) {
+    syncLiveTileData();
+    playTap(380);
+  }
+}
+
+statusHeader?.addEventListener('click', () => setActionCenter(true));
+statusHeader?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    setActionCenter(true);
+  }
+});
+
+// Pull down from top status bar
+let topPullY = 0;
+statusHeader?.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.touches.length === 1) topPullY = e.touches[0].clientY;
+  },
+  { passive: true },
+);
+statusHeader?.addEventListener(
+  'touchend',
+  (e) => {
+    const dy = e.changedTouches[0].clientY - topPullY;
+    if (dy > 24) setActionCenter(true);
+  },
+  { passive: true },
+);
+
+document.getElementById('ac-close')?.addEventListener('click', () => setActionCenter(false));
+document.getElementById('ac-backdrop')?.addEventListener('click', () => setActionCenter(false));
+document.getElementById('ac-accent')?.addEventListener('click', cycleAccent);
+document.getElementById('ac-wallpaper')?.addEventListener('click', cycleWallpaper);
+
+acSoundBtn?.addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  localStorage.setItem(STORAGE_KEY_SOUND, soundEnabled ? 'on' : 'off');
+  syncActionCenterUI();
+  playTap(480);
+});
+
+acHapticsBtn?.addEventListener('click', () => {
+  hapticsEnabled = !hapticsEnabled;
+  localStorage.setItem(STORAGE_KEY_HAPTICS, hapticsEnabled ? 'on' : 'off');
+  syncActionCenterUI();
+  playTap(440);
+});
+
+acLockToggle?.addEventListener('click', () => {
+  lockScreenEnabled = !lockScreenEnabled;
+  localStorage.setItem(STORAGE_KEY_LOCKSCREEN, lockScreenEnabled ? 'on' : 'off');
+  syncActionCenterUI();
+  playTap(440);
+});
+
+document.getElementById('ac-lock-now')?.addEventListener('click', () => {
+  setActionCenter(false);
+  sessionStorage.removeItem(SESSION_KEY_UNLOCKED);
+  showLockScreen();
+});
+
+document.getElementById('ac-edit-tiles')?.addEventListener('click', () => {
+  setActionCenter(false);
+  setPane(0);
+  setEditMode(true);
+});
+
+/* 7. Pin / Size / Order persistence */
 const getTiles = () =>
   Array.from(document.querySelectorAll<HTMLElement>('#tile-grid > [data-app-id]'));
 const pinBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pin-toggle]'));
@@ -264,7 +510,7 @@ function saveOrder() {
     const order = getTiles().map((el) => el.dataset.appId || '');
     localStorage.setItem(STORAGE_KEY_ORDER, JSON.stringify(order));
   } catch {
-    // Ignore storage errors
+    // Ignore
   }
 }
 
@@ -272,7 +518,7 @@ function saveSizes() {
   try {
     localStorage.setItem(STORAGE_KEY_SIZES, JSON.stringify(sizeMap));
   } catch {
-    // Ignore storage errors
+    // Ignore
   }
 }
 
@@ -292,7 +538,7 @@ function syncPinnedUI() {
   try {
     localStorage.setItem(STORAGE_KEY_PINNED, JSON.stringify(Array.from(pinnedSet)));
   } catch {
-    // Ignore storage errors
+    // Ignore
   }
 }
 
@@ -317,7 +563,7 @@ pinBtns.forEach((btn) => {
   });
 });
 
-/* 6. Long-Press Tile Edit Mode (Resize + Drag Reorder + Unpin) */
+/* 8. Long-Press Tile Edit Mode */
 function setEditMode(active: boolean) {
   isEditing = active;
   viewport?.classList.toggle('is-editing', active);
@@ -372,7 +618,6 @@ document.querySelectorAll<HTMLButtonElement>('[data-edit-resize]').forEach((btn)
   });
 });
 
-// Long-press detection + drag-to-reorder in Edit Mode
 let pressTimer: number | null = null;
 let dragSource: HTMLElement | null = null;
 let pressStartX = 0;
@@ -394,7 +639,7 @@ tileGrid?.addEventListener('pointerdown', (e) => {
     try {
       tile.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore capture error
+      // Ignore
     }
     return;
   }
@@ -464,7 +709,7 @@ tileGrid?.addEventListener(
   true,
 );
 
-/* 7. Dual-Pane Start <-> All Apps swipe & button switching */
+/* 9. Dual-Pane Start <-> All Apps swipe & button switching */
 const pager = document.getElementById('wp-pager');
 const pageIndicator = document.getElementById('page-indicator');
 let currentPane: 0 | 1 = 0;
@@ -502,16 +747,28 @@ document.querySelectorAll<HTMLElement>('[data-jump-start]').forEach((el) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && isEditing) {
-    setEditMode(false);
+  if (lockScreen && !lockScreen.hidden) {
+    if (e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      unlockScreen();
+    }
     return;
+  }
+  if (e.key === 'Escape') {
+    if (actionCenter && !actionCenter.hidden) {
+      setActionCenter(false);
+      return;
+    }
+    if (isEditing) {
+      setEditMode(false);
+      return;
+    }
   }
   if (document.activeElement?.tagName === 'INPUT') return;
   if (e.key === 'ArrowRight' && currentPane === 0) setPane(1);
   if (e.key === 'ArrowLeft' && currentPane === 1) setPane(0);
 });
 
-// Touch swipe with vertical-scroll protection
 let swipeStartX = 0;
 let swipeStartY = 0;
 let swipeAxis: 'x' | 'y' | null = null;
@@ -579,7 +836,7 @@ const finishSwipe = () => {
 pager?.addEventListener('touchend', finishSwipe, { passive: true });
 pager?.addEventListener('touchcancel', finishSwipe, { passive: true });
 
-/* 8. All Apps instant search */
+/* 10. All Apps instant search */
 const searchInput = document.getElementById('apps-search') as HTMLInputElement | null;
 const appGroups = Array.from(document.querySelectorAll<HTMLElement>('.app-group'));
 
@@ -597,7 +854,7 @@ searchInput?.addEventListener('input', () => {
   });
 });
 
-/* 9. WP 3D tilt press effect + Live Tile flips */
+/* 11. WP 3D tilt press effect + Live Tile flips */
 if (!reducedMotion) {
   document.querySelectorAll<HTMLElement>('[data-tilt]').forEach((tile) => {
     tile.addEventListener('pointerdown', (e) => {
@@ -621,15 +878,15 @@ if (!reducedMotion) {
     window.setTimeout(() => {
       window.setInterval(() => {
         if (currentPane === 0 && !isEditing) tile.classList.toggle('is-flipped');
-      }, 5500 + i * 1800);
-    }, 2200 + i * 1400);
+      }, 5500 + i * 1400);
+    }, 2000 + i * 1100);
   });
 }
 
-/* 10. Turnstile exit transition for internal links + bfcache restore */
+/* 12. Turnstile exit transition for internal links + bfcache restore */
 window.addEventListener('pageshow', () => {
   viewport?.classList.remove('is-leaving');
-  updateBestScore();
+  syncLiveTileData();
 });
 
 document.querySelectorAll<HTMLAnchorElement>('a[data-internal]').forEach((link) => {
@@ -647,11 +904,11 @@ document.querySelectorAll<HTMLAnchorElement>('a[data-internal]').forEach((link) 
   });
 });
 
-/* 11. Offline PWA Service Worker registration */
+/* 13. Offline PWA Service Worker registration */
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Ignore SW registration failure
+      // Ignore
     });
   });
 }

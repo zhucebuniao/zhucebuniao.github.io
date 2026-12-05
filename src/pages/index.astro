@@ -42,8 +42,68 @@ const latestRepoDate = githubData.latestRepo?.updatedAt
     <!-- WP 8.1 Parallax Start Background -->
     <div class="wp-bg-layer" id="wp-bg-layer" aria-hidden="true"></div>
 
-    <!-- Persistent Status Bar -->
-    <header class="wp-status" aria-hidden="true">
+    <!-- WP 8.1 Swipe-Up Lock Screen -->
+    <div class="wp-lockscreen" id="wp-lockscreen" hidden aria-label="Lock screen">
+      <div class="lock-scrim" aria-hidden="true"></div>
+      <div class="lock-content">
+        <div class="lock-note" id="lock-note"></div>
+        <div class="lock-time" id="lock-time">00:00</div>
+        <div class="lock-date" id="lock-date">---</div>
+        <div class="lock-badges">
+          <span class="lock-badge">GitHub {githubData.recentTotal}</span>
+          <span class="lock-badge" id="lock-focus">Focus 0m</span>
+          <span class="lock-badge" id="lock-2048">2048 0</span>
+        </div>
+        <button type="button" class="lock-hint" id="lock-unlock-btn">⌃ swipe up to unlock</button>
+      </div>
+    </div>
+
+    <!-- WP 8.1 Pull-Down Action Center -->
+    <div class="wp-action-center" id="wp-action-center" hidden aria-label="Action Center">
+      <div class="ac-panel">
+        <div class="ac-top">
+          <span class="ac-title">ACTION CENTER</span>
+          <button type="button" class="ac-close" id="ac-close" aria-label="Close Action Center">✕</button>
+        </div>
+
+        <div class="ac-grid">
+          <button type="button" class="ac-tile is-on" id="ac-accent">
+            <span class="ac-icon">■</span>
+            <span class="ac-lbl" id="ac-accent-lbl">Cobalt</span>
+          </button>
+          <button type="button" class="ac-tile is-on" id="ac-wallpaper">
+            <span class="ac-icon">◧</span>
+            <span class="ac-lbl" id="ac-wallpaper-lbl">Wallpaper</span>
+          </button>
+          <button type="button" class="ac-tile is-on" id="ac-sound" aria-pressed="true">
+            <span class="ac-icon">♪</span>
+            <span class="ac-lbl">Sound</span>
+          </button>
+          <button type="button" class="ac-tile is-on" id="ac-haptics" aria-pressed="true">
+            <span class="ac-icon">≈</span>
+            <span class="ac-lbl">Haptics</span>
+          </button>
+        </div>
+
+        <div class="ac-row-actions">
+          <button type="button" class="ac-pill" id="ac-lock-toggle" aria-pressed="true">Lock screen: ON</button>
+          <button type="button" class="ac-pill" id="ac-lock-now">Lock now</button>
+          <button type="button" class="ac-pill" id="ac-edit-tiles">Edit tiles</button>
+          <a href="/sh/" class="ac-pill">wp / sh</a>
+        </div>
+
+        <div class="ac-summary">
+          <span>GitHub 12w: <strong>{githubData.recentTotal}</strong></span>
+          <span>Focus today: <strong id="ac-focus-val">0m</strong></span>
+        </div>
+      </div>
+      <div class="ac-handle-area" id="ac-backdrop">
+        <span class="ac-grabber"></span>
+      </div>
+    </div>
+
+    <!-- Persistent Status Bar (Tap or Pull Down for Action Center) -->
+    <header class="wp-status" id="wp-status" role="button" tabindex="0" aria-label="Open Action Center" title="Tap or pull down for Action Center">
       <div class="wp-signals">
         <span class="bar b1"></span>
         <span class="bar b2"></span>
@@ -51,6 +111,7 @@ const latestRepoDate = githubData.latestRepo?.updatedAt
         <span class="bar b4"></span>
         <span class="wp-net">5G</span>
       </div>
+      <div class="wp-status-center" aria-hidden="true">⌄</div>
       <div class="wp-status-right">
         <span class="wp-page-indicator" id="page-indicator">START</span>
         <span class="wp-clock-mini" id="status-clock">00:00</span>
@@ -74,7 +135,13 @@ const latestRepoDate = githubData.latestRepo?.updatedAt
           {APPS.map((app) => {
             const sizeClass = `tile-${app.tileSize}`;
             const variantClass = app.variant === 'dark' ? 'tile-dark' : app.variant;
-            const isLive = app.live === '2048' || app.live === 'clock' || app.live === 'github';
+            const isLive =
+              app.live === '2048' ||
+              app.live === 'clock' ||
+              app.live === 'github' ||
+              app.live === 'notes' ||
+              app.live === 'focus' ||
+              app.live === 'snake';
             const extraClass = app.live === 'github' ? 'tile-github' : '';
 
             return (
@@ -130,6 +197,48 @@ const latestRepoDate = githubData.latestRepo?.updatedAt
                       </div>
                     </div>
                   </div>
+                ) : app.live === 'notes' ? (
+                  <a href={app.href} class="tile-main" data-internal aria-label={app.title}>
+                    <div class="tile-flip">
+                      <div class="tile-face tile-front">
+                        <span class="tile-glyph">{app.icon}</span>
+                        <span class="tile-label">{app.title}</span>
+                      </div>
+                      <div class="tile-face tile-back note-tile-back">
+                        <span class="note-tile-title" id="tile-note-title">Quick Note</span>
+                        <span class="note-tile-body" id="tile-note-body">Tap to write...</span>
+                        <span class="tile-label">{app.title}</span>
+                      </div>
+                    </div>
+                  </a>
+                ) : app.live === 'focus' ? (
+                  <a href={app.href} class="tile-main" data-internal aria-label={app.title}>
+                    <div class="tile-flip">
+                      <div class="tile-face tile-front">
+                        <span class="tile-glyph">{app.icon}</span>
+                        <span class="tile-label">{app.title}</span>
+                      </div>
+                      <div class="tile-face tile-back">
+                        <span class="tile-kicker">TODAY</span>
+                        <span class="tile-metric" id="tile-focus-mins">0m</span>
+                        <span class="tile-label">{app.title}</span>
+                      </div>
+                    </div>
+                  </a>
+                ) : app.live === 'snake' ? (
+                  <a href={app.href} class="tile-main" data-internal aria-label={app.title}>
+                    <div class="tile-flip">
+                      <div class="tile-face tile-front">
+                        <span class="tile-glyph">{app.icon}</span>
+                        <span class="tile-label">{app.title}</span>
+                      </div>
+                      <div class="tile-face tile-back">
+                        <span class="tile-kicker">HIGH SCORE</span>
+                        <span class="tile-metric" id="tile-snake-best">0</span>
+                        <span class="tile-label">{app.title}</span>
+                      </div>
+                    </div>
+                  </a>
                 ) : app.live === 'github' ? (
                   <a
                     href={app.href}
