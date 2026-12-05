@@ -1,0 +1,163 @@
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --fg: #ffffff;
+  --fg-muted: rgba(255, 255, 255, 0.56);
+  --accent: #0050ef;
+  --shell-w: min(100vw, 480px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  height: 100dvh;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.notes-shell {
+  width: var(--shell-w);
+  height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(60px + env(safe-area-inset-bottom, 0px));
+  gap: 12px;
+}
+
+.notes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.notes-title {
+  font-size: 46px;
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.notes-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.notes-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.note-tab {
+  flex: 0 0 auto;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: 6px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  max-width: 150px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-tab.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.note-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.note-title-input {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.2);
+  padding: 8px 2px;
+  font-size: 24px;
+  font-weight: 300;
+}
+
+.note-title-input:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+.note-body-input {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #0c0c10;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 12px;
+  font-size: 15px;
+  line-height: 1.6;
+  resize: none;
+}
+
+.note-body-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.notes-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.metro-btn {
+  background: #16161c;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  padding: 6px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.metro-btn.accent,
+.metro-btn[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.metro-btn.danger {
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+}
+
+.notes-status {
+  font-size: 11px;
+  color: var(--fg-muted);
+  letter-spacing: 0.04em;
+}

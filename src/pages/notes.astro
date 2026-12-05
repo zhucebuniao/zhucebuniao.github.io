@@ -1,0 +1,57 @@
+---
+import '../styles/notes.css';
+import WpNavBar from '../components/WpNavBar.astro';
+---
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" id="meta-theme-color" content="#0050ef" />
+  <title>notes · WP</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+</head>
+<body>
+  <main class="notes-shell">
+    <header class="notes-header">
+      <h1 class="notes-title">notes</h1>
+      <button type="button" class="metro-btn accent" id="note-new">+ new</button>
+    </header>
+
+    <div class="notes-tabs" id="notes-tabs" role="tablist" aria-label="Saved notes"></div>
+
+    <section class="note-editor" aria-label="Note editor">
+      <input
+        type="text"
+        id="note-title"
+        class="note-title-input"
+        placeholder="untitled note"
+        autocomplete="off"
+      />
+      <textarea
+        id="note-body"
+        class="note-body-input"
+        placeholder="Write something... pinned note appears live on your Start tile."
+      ></textarea>
+    </section>
+
+    <footer class="notes-toolbar">
+      <div class="toolbar-left">
+        <button type="button" class="metro-btn" id="note-pin" aria-pressed="false">📌 pin to tile</button>
+        <button type="button" class="metro-btn" id="note-copy">copy md</button>
+        <button type="button" class="metro-btn" id="note-export">export</button>
+      </div>
+      <button type="button" class="metro-btn danger" id="note-delete">delete</button>
+    </footer>
+    <p class="notes-status" id="notes-status" aria-live="polite">Saved locally</p>
+  </main>
+
+  <WpNavBar />
+
+  <script>
+    import '../scripts/notes.ts';
+  </script>
+</body>
+</html>

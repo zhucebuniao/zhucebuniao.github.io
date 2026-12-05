@@ -1,0 +1,171 @@
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --fg: #ffffff;
+  --fg-muted: rgba(255, 255, 255, 0.58);
+  --accent: #0050ef;
+  --shell-w: min(100vw, 480px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  height: 100dvh;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.focus-shell {
+  width: var(--shell-w);
+  height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 20px calc(68px + env(safe-area-inset-bottom, 0px));
+}
+
+.focus-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.focus-title {
+  font-size: 48px;
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.today-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.today-kicker {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--fg-muted);
+}
+
+.today-val {
+  font-size: 26px;
+  font-weight: 200;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.preset-btn {
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 10px;
+  font-size: 16px;
+  font-weight: 300;
+  cursor: pointer;
+}
+
+.preset-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.timer-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.timer-display {
+  font-size: clamp(72px, 22vw, 108px);
+  font-weight: 100;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-bar-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.timer-bar-fill {
+  width: 0%;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s linear;
+}
+
+.focus-controls {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+}
+
+.ctrl-btn {
+  background: #16161c;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  padding: 14px 16px;
+  font-size: 16px;
+  font-weight: 400;
+  cursor: pointer;
+  text-transform: lowercase;
+}
+
+.ctrl-btn.primary,
+.ctrl-btn[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ambient-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  background: #101014;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.ambient-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ambient-kicker {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--fg-muted);
+}
+
+.ambient-sub {
+  font-size: 13px;
+}

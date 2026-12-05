@@ -1,0 +1,59 @@
+---
+import '../styles/focus.css';
+import WpNavBar from '../components/WpNavBar.astro';
+---
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" id="meta-theme-color" content="#0050ef" />
+  <title>focus · WP</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+</head>
+<body>
+  <main class="focus-shell">
+    <header class="focus-header">
+      <h1 class="focus-title">focus</h1>
+      <div class="today-stat">
+        <span class="today-kicker">TODAY</span>
+        <span class="today-val" id="focus-today">0m</span>
+      </div>
+    </header>
+
+    <div class="presets" role="group" aria-label="Timer presets">
+      <button type="button" class="preset-btn is-active" data-mins="25">25m</button>
+      <button type="button" class="preset-btn" data-mins="15">15m</button>
+      <button type="button" class="preset-btn" data-mins="5">5m</button>
+    </div>
+
+    <section class="timer-stage" aria-live="polite">
+      <div class="timer-display" id="timer-display">25:00</div>
+      <div class="timer-bar-track" aria-hidden="true">
+        <div class="timer-bar-fill" id="timer-bar"></div>
+      </div>
+    </section>
+
+    <div class="focus-controls">
+      <button type="button" class="ctrl-btn primary" id="focus-toggle">start</button>
+      <button type="button" class="ctrl-btn" id="focus-reset">reset</button>
+    </div>
+
+    <section class="ambient-box" aria-label="Ambient noise">
+      <div class="ambient-meta">
+        <span class="ambient-kicker">AMBIENT NOISE</span>
+        <span class="ambient-sub" id="noise-label">Off · Procedural Web Audio</span>
+      </div>
+      <button type="button" class="ctrl-btn" id="noise-toggle" aria-pressed="false">rain: off</button>
+    </section>
+  </main>
+
+  <WpNavBar />
+
+  <script>
+    import '../scripts/focus.ts';
+  </script>
+</body>
+</html>

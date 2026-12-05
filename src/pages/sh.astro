@@ -1,0 +1,66 @@
+---
+import '../styles/sh.css';
+import WpNavBar from '../components/WpNavBar.astro';
+import githubData from '../data/github.json';
+---
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" id="meta-theme-color" content="#0050ef" />
+  <title>sh · WP</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+</head>
+<body>
+  <main
+    class="sh-shell"
+    id="sh-shell"
+    data-repos={String(githubData.publicRepos)}
+    data-commits={String(githubData.recentTotal)}
+  >
+    <header class="sh-header">
+      <div class="cortana-ring" aria-hidden="true"></div>
+      <div class="sh-heading">
+        <h1 class="sh-title">wp / sh</h1>
+        <span class="sh-sub">command & quick launch</span>
+      </div>
+    </header>
+
+    <section class="sh-log" id="sh-log" aria-live="polite"></section>
+
+    <div class="sh-chips" id="sh-chips" aria-label="Quick commands">
+      <button type="button" class="chip" data-cmd="help">help</button>
+      <button type="button" class="chip" data-cmd="stats">stats</button>
+      <button type="button" class="chip" data-cmd="2048">2048</button>
+      <button type="button" class="chip" data-cmd="cube">cube</button>
+      <button type="button" class="chip" data-cmd="snake">snake</button>
+      <button type="button" class="chip" data-cmd="notes">notes</button>
+      <button type="button" class="chip" data-cmd="focus">focus</button>
+      <button type="button" class="chip" data-cmd="accent next">accent next</button>
+    </div>
+
+    <form class="sh-form" id="sh-form">
+      <span class="sh-prompt">&gt;</span>
+      <input
+        type="text"
+        id="sh-input"
+        class="sh-input"
+        placeholder="type a command (e.g. stats, 2048, accent crimson)"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+      />
+      <button type="submit" class="sh-submit">run</button>
+    </form>
+  </main>
+
+  <WpNavBar active="sh" />
+
+  <script>
+    import '../scripts/sh.ts';
+  </script>
+</body>
+</html>
