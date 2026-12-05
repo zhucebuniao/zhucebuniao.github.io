@@ -1,8 +1,24 @@
 ---
 import '../styles/wp.css';
 import { APPS, getAlphabeticalGroups } from '../data/apps';
+import githubData from '../data/github.json';
 
 const appGroups = getAlphabeticalGroups(APPS);
+const maxDayCount = Math.max(1, ...githubData.days.map((d) => d.count));
+
+function heatLevel(count: number): number {
+  if (count <= 0) return 0;
+  const ratio = count / maxDayCount;
+  if (ratio <= 0.25) return 1;
+  if (ratio <= 0.55) return 2;
+  if (ratio <= 0.8) return 3;
+  return 4;
+}
+
+const latestRepoName = githubData.latestRepo?.name || 'zhucebuniao.github.io';
+const latestRepoDate = githubData.latestRepo?.updatedAt
+  ? githubData.latestRepo.updatedAt.slice(0, 10)
+  : '';
 ---
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -20,7 +36,10 @@ const appGroups = getAlphabeticalGroups(APPS);
   <link rel="apple-touch-icon" href="/icon.svg" />
 </head>
 <body>
-  <div class="wp-viewport" id="wp-viewport">
+  <div class="wp-viewport" id="wp-viewport" data-wallpaper="on">
+    <!-- WP 8.1 Parallax Start Background -->
+    <div class="wp-bg-layer" id="wp-bg-layer" aria-hidden="true"></div>
+
     <!-- Persistent Status Bar -->
     <header class="wp-status" aria-hidden="true">
       <div class="wp-signals">
@@ -36,19 +55,51 @@ const appGroups = getAlphabeticalGroups(APPS);
       </div>
     </header>
 
+    <!-- Edit Mode Bar (shown on long-press) -->
+    <div class="wp-edit-bar" id="wp-edit-bar" hidden>
+      <span class="edit-hint">Drag to reorder · Tap ⤢ to resize</span>
+      <div class="edit-actions">
+        <button type="button" class="edit-btn" id="edit-reset">Reset</button>
+        <button type="button" class="edit-btn primary" id="edit-done">Done</button>
+      </div>
+    </div>
+
     <!-- Dual-Pane Horizontal Pager: Start <-> All Apps -->
     <div class="wp-pager" id="wp-pager" data-pane="0">
       <!-- Pane 0: Start Screen -->
-      <main class="wp-pane wp-start" aria-label="Start screen">
+      <main class="wp-pane wp-start" id="wp-start" aria-label="Start screen">
         <section class="tile-grid" id="tile-grid" aria-label="Pinned tiles">
           {APPS.map((app) => {
             const sizeClass = `tile-${app.tileSize}`;
             const variantClass = app.variant === 'dark' ? 'tile-dark' : app.variant;
             const commonAttrs = {
               'data-app-id': app.id,
+              'data-default-size': app.tileSize,
+              'data-size': app.tileSize,
               'data-default-pinned': String(app.defaultPinned),
               'data-tilt': '',
             };
+
+            const editControls = (
+              <div class="tile-edit-controls" aria-hidden="true">
+                <button
+                  type="button"
+                  class="tile-ctrl ctrl-unpin"
+                  data-edit-unpin={app.id}
+                  title="Unpin"
+                >
+                  ×
+                </button>
+                <button
+                  type="button"
+                  class="tile-ctrl ctrl-resize"
+                  data-edit-resize={app.id}
+                  title="Resize"
+                >
+                  ⤢
+                </button>
+              </div>
+            );
 
             if (app.live === '2048') {
               return (
@@ -70,6 +121,7 @@ const appGroups = getAlphabeticalGroups(APPS);
                       <span class="tile-label">Tap to continue</span>
                     </div>
                   </div>
+                  {editControls}
                 </a>
               );
             }
@@ -93,6 +145,7 @@ const appGroups = getAlphabeticalGroups(APPS);
                     </div>
                   </div>
                   <span class="tile-label">{app.title}</span>
+                  {editControls}
                 </a>
               );
             }
@@ -112,21 +165,59 @@ const appGroups = getAlphabeticalGroups(APPS);
                       <span class="tile-label" id="year-label">2026</span>
                     </div>
                   </div>
+                  {editControls}
                 </div>
               );
             }
 
-            if (app.action === 'toggle-accent') {
+            if (app.live === 'github') {
+              return (
+                <a
+                  href={app.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class={`tile ${sizeClass} ${variantClass} tile-github`}
+                  data-live-tile
+                  {...commonAttrs}
+                >
+                  <div class="tile-flip">
+                    <div class="tile-face tile-front gh-front">
+                      <div class="gh-head">
+                        <span class="gh-title">@{githubData.username}</span>
+                        <span class="gh-count">{githubData.recentTotal} / 12w</span>
+                      </div>
+                      <div class="gh-heatmap" aria-hidden="true">
+                        {githubData.days.map((d) => (
+                          <span class={`gh-cell lv-${heatLevel(d.count)}`} title={`${d.date}: ${d.count}`}></span>
+                        ))}
+                      </div>
+                      <span class="tile-label">GitHub</span>
+                    </div>
+                    <div class="tile-face tile-back gh-back">
+                      <span class="tile-kicker">LATEST REPO</span>
+                      <span class="gh-repo-name">{latestRepoName}</span>
+                      <span class="gh-repo-meta">{latestRepoDate} · {githubData.publicRepos} public repos</span>
+                      <span class="tile-label">GitHub</span>
+                    </div>
+                  </div>
+                  {editControls}
+                </a>
+              );
+            }
+
+            if (app.action) {
               return (
                 <button
                   type="button"
                   class={`tile ${sizeClass} ${variantClass}`}
-                  data-action="toggle-accent"
+                  data-action={app.action}
                   aria-label={app.title}
                   title={app.subtitle}
                   {...commonAttrs}
                 >
                   <span class="tile-sm-icon">{app.icon}</span>
+                  <span class="tile-label tile-label-auto">{app.title}</span>
+                  {editControls}
                 </button>
               );
             }
@@ -145,14 +236,22 @@ const appGroups = getAlphabeticalGroups(APPS);
                 <span class={app.tileSize === 'sm' ? 'tile-sm-icon' : 'tile-glyph'}>
                   {app.icon}
                 </span>
-                {app.tileSize !== 'sm' && <span class="tile-label">{app.title}</span>}
+                {app.id === 'projects' && (
+                  <span class="tile-badge">{githubData.publicRepos}</span>
+                )}
+                <span class="tile-label tile-label-auto">{app.title}</span>
+                {editControls}
               </a>
             );
           })}
         </section>
 
         <footer class="wp-footer">
-          <span class="accent-name" id="accent-name">Cobalt</span>
+          <div class="footer-meta">
+            <span class="accent-name" id="accent-name">Cobalt</span>
+            <span class="meta-dot">·</span>
+            <span class="accent-name" id="wallpaper-name">Rainy Bus Stop</span>
+          </div>
           <button
             type="button"
             class="all-apps-btn"

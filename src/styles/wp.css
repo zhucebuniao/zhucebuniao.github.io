@@ -2,13 +2,16 @@
   color-scheme: dark;
   --bg: #000000;
   --fg: #ffffff;
-  --fg-muted: rgba(255, 255, 255, 0.58);
+  --fg-muted: rgba(255, 255, 255, 0.62);
   --accent: #0050ef;
   --accent-dim: #003ab0;
   --gap: 8px;
   --pad: 16px;
   --shell-w: min(100vw, 440px);
   --cell: calc((var(--shell-w) - var(--pad) * 2 - var(--gap) * 3) / 4);
+  --wp-bg-image: url('/assets/images/rainy-bus-stop.jpg');
+  --parallax-x: 0px;
+  --parallax-y: 0px;
 }
 
 *,
@@ -44,6 +47,7 @@ input {
 }
 
 .wp-viewport {
+  position: relative;
   width: var(--shell-w);
   height: 100dvh;
   margin: 0 auto;
@@ -61,6 +65,33 @@ input {
   opacity: 0;
 }
 
+/* WP 8.1 Parallax Start Background */
+.wp-bg-layer {
+  position: absolute;
+  inset: -48px -40px -96px -40px;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--wp-bg-image);
+  background-size: cover;
+  background-position: center;
+  opacity: 0.44;
+  filter: brightness(0.68) contrast(1.08);
+  transform: translate3d(var(--parallax-x), var(--parallax-y), 0) scale(1.06);
+  transition: opacity 0.35s ease;
+  will-change: transform;
+}
+
+.wp-viewport[data-wallpaper='off'] .wp-bg-layer {
+  opacity: 0;
+}
+
+.wp-status,
+.wp-edit-bar,
+.wp-pager {
+  position: relative;
+  z-index: 1;
+}
+
 /* Status bar */
 .wp-status {
   flex: 0 0 auto;
@@ -71,7 +102,7 @@ input {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  opacity: 0.88;
+  opacity: 0.9;
 }
 
 .wp-status-right {
@@ -83,7 +114,7 @@ input {
 .wp-page-indicator {
   font-size: 10px;
   letter-spacing: 0.12em;
-  opacity: 0.55;
+  opacity: 0.6;
 }
 
 .wp-signals {
@@ -103,6 +134,45 @@ input {
 .wp-net {
   margin-left: 6px;
   font-size: 11px;
+}
+
+/* Edit Mode Bar */
+.wp-edit-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px var(--pad) 10px;
+  background: rgba(0, 0, 0, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.wp-edit-bar[hidden] {
+  display: none;
+}
+
+.edit-hint {
+  font-size: 11px;
+  color: var(--fg-muted);
+}
+
+.edit-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.edit-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.edit-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 /* Dual-pane horizontal pager */
@@ -156,7 +226,7 @@ input {
   cursor: pointer;
   overflow: hidden;
   transform-style: preserve-3d;
-  transition: transform 0.14s ease-out, background-color 0.25s ease;
+  transition: transform 0.14s ease-out, background-color 0.25s ease, opacity 0.2s ease;
   will-change: transform;
 }
 
@@ -168,15 +238,40 @@ input {
 .tile-md { grid-column: span 2; grid-row: span 2; }
 .tile-wide { grid-column: span 4; grid-row: span 2; }
 
+/* Solid WP 7 vs Translucent WP 8.1 Tiles */
 .accent { background: var(--accent); }
 .accent-dim { background: var(--accent-dim); }
 .tile-dark {
-  background: #141418;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 18, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 .accent-btn {
-  background: #1d1d1d;
+  background: rgba(24, 24, 28, 0.92);
   border: 2px solid var(--accent);
+}
+
+.wp-viewport[data-wallpaper='on'] .tile.accent {
+  background: color-mix(in srgb, var(--accent) 72%, transparent);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.wp-viewport[data-wallpaper='on'] .tile.accent-dim {
+  background: color-mix(in srgb, var(--accent-dim) 74%, transparent);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.wp-viewport[data-wallpaper='on'] .tile.tile-dark {
+  background: rgba(12, 14, 20, 0.72);
+}
+
+.wp-viewport[data-wallpaper='on'] .tile.accent-btn {
+  background: rgba(16, 16, 22, 0.68);
+}
+
+/* Hide auto labels on 1x1 tiles */
+.tile-sm .tile-label-auto,
+.tile-sm .tile-badge {
+  display: none;
 }
 
 .tile-label {
@@ -188,10 +283,24 @@ input {
   letter-spacing: 0.01em;
 }
 
+.tile-badge {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
 .tile-hero {
   font-size: 56px;
   font-weight: 200;
   letter-spacing: -0.03em;
+}
+
+.tile-sm .tile-hero {
+  font-size: 24px;
 }
 
 .tile-glyph {
@@ -200,9 +309,18 @@ input {
   opacity: 0.92;
 }
 
+.tile-sm .tile-glyph {
+  font-size: 22px;
+}
+
 .tile-sm-icon {
   font-size: 24px;
   font-weight: 300;
+}
+
+.tile-md .tile-sm-icon,
+.tile-wide .tile-sm-icon {
+  font-size: 38px;
 }
 
 .tile-kicker {
@@ -216,6 +334,14 @@ input {
   font-weight: 200;
   margin-top: 2px;
   font-variant-numeric: tabular-nums;
+}
+
+.tile-sm .tile-kicker,
+.tile-sm .tile-metric,
+.tile-sm .clock-date,
+.tile-sm .gh-head,
+.tile-sm .gh-repo-meta {
+  display: none;
 }
 
 /* Live Tile 3D flip */
@@ -244,7 +370,7 @@ input {
 
 .tile-back {
   transform: rotateX(180deg);
-  background: rgba(0, 0, 0, 0.18);
+  background: rgba(0, 0, 0, 0.22);
 }
 
 /* Clock typography */
@@ -261,10 +387,92 @@ input {
   font-variant-numeric: tabular-nums;
 }
 
+.tile-sm .clock-face {
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.tile-sm .clock-time {
+  font-size: 20px;
+}
+
 .clock-date {
   margin-top: 6px;
   font-size: 13px;
   opacity: 0.82;
+}
+
+/* GitHub Heatmap Live Tile */
+.gh-front {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 10px 12px 26px;
+  gap: 8px;
+}
+
+.gh-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+}
+
+.gh-title {
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.gh-count {
+  font-size: 11px;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gh-heatmap {
+  flex: 1;
+  display: grid;
+  grid-template-rows: repeat(7, 1fr);
+  grid-auto-flow: column;
+  gap: 3px;
+}
+
+.gh-cell {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.gh-cell.lv-1 { background: color-mix(in srgb, var(--accent) 38%, #161820); }
+.gh-cell.lv-2 { background: color-mix(in srgb, var(--accent) 62%, #161820); }
+.gh-cell.lv-3 { background: color-mix(in srgb, var(--accent) 84%, #ffffff 10%); }
+.gh-cell.lv-4 { background: color-mix(in srgb, var(--accent) 100%, #ffffff 22%); }
+
+.gh-back {
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12px 14px 26px;
+  gap: 4px;
+}
+
+.gh-repo-name {
+  font-size: 20px;
+  font-weight: 300;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gh-repo-meta {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.tile-sm .gh-front {
+  padding: 8px;
+}
+
+.tile-sm .gh-heatmap {
+  gap: 2px;
 }
 
 /* Mini CSS 3D Rubik's Cube */
@@ -272,6 +480,10 @@ input {
   width: 48px;
   height: 48px;
   perspective: 260px;
+}
+
+.tile-sm .mini-cube-stage {
+  transform: scale(0.65);
 }
 
 .mini-cube {
@@ -303,6 +515,63 @@ input {
   to   { transform: rotateX(-24deg) rotateY(360deg); }
 }
 
+/* Long-Press Tile Edit Mode */
+.tile-edit-controls {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.wp-viewport.is-editing .tile-edit-controls {
+  display: block;
+}
+
+.wp-viewport.is-editing .tile {
+  animation: tileWobble 0.32s ease-in-out infinite alternate;
+  outline: 1px dashed rgba(255, 255, 255, 0.45);
+  outline-offset: -2px;
+  touch-action: none;
+}
+
+.wp-viewport.is-editing .tile.is-drag-source {
+  opacity: 0.45;
+  animation: none;
+  outline: 2px solid var(--fg);
+}
+
+.tile-ctrl {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #000;
+  border: 2px solid var(--fg);
+  color: var(--fg);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.ctrl-unpin {
+  top: 4px;
+  right: 4px;
+}
+
+.ctrl-resize {
+  bottom: 4px;
+  right: 4px;
+}
+
+@keyframes tileWobble {
+  from { transform: rotate(-0.8deg) scale(0.97); }
+  to   { transform: rotate(0.8deg) scale(0.97); }
+}
+
 /* Footer */
 .wp-footer {
   display: flex;
@@ -311,11 +580,21 @@ input {
   margin-top: 20px;
 }
 
+.footer-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.meta-dot {
+  opacity: 0.35;
+}
+
 .accent-name {
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  opacity: 0.55;
+  opacity: 0.65;
 }
 
 .all-apps-btn,
@@ -354,7 +633,7 @@ input {
 
 .apps-search {
   width: 100%;
-  background: #141418;
+  background: rgba(16, 16, 22, 0.85);
   border: 2px solid rgba(255, 255, 255, 0.24);
   border-radius: 0;
   padding: 7px 10px;
@@ -473,11 +752,15 @@ input {
 .pin-btn[aria-pressed='true'] {
   opacity: 1;
   border-color: var(--accent);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mini-cube { animation: none; transform: rotateX(-24deg) rotateY(32deg); }
+  .mini-cube,
+  .wp-viewport.is-editing .tile {
+    animation: none;
+  }
+  .mini-cube { transform: rotateX(-24deg) rotateY(32deg); }
   .tile-flip,
   .wp-viewport,
   .wp-pager { transition: none; }

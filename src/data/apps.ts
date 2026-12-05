@@ -13,8 +13,8 @@ export interface AppEntry {
   variant: TileVariant;
   kind: AppKind;
   defaultPinned: boolean;
-  live?: '2048' | 'clock' | 'cube';
-  action?: 'toggle-accent';
+  live?: '2048' | 'clock' | 'cube' | 'github';
+  action?: 'toggle-accent' | 'toggle-wallpaper';
 }
 
 export const APPS: AppEntry[] = [
@@ -56,13 +56,25 @@ export const APPS: AppEntry[] = [
   {
     id: 'github',
     title: 'GitHub',
-    subtitle: '@zhucebuniao repositories',
+    subtitle: '12-week activity heatmap',
     href: 'https://github.com/zhucebuniao',
     external: true,
     icon: '{ }',
+    tileSize: 'wide',
+    variant: 'dark',
+    kind: 'widget',
+    defaultPinned: true,
+    live: 'github',
+  },
+  {
+    id: 'projects',
+    title: 'Projects',
+    subtitle: 'Panorama repository hub',
+    href: '/projects/',
+    icon: '▦',
     tileSize: 'md',
     variant: 'accent',
-    kind: 'link',
+    kind: 'app',
     defaultPinned: true,
   },
   {
@@ -101,16 +113,15 @@ export const APPS: AppEntry[] = [
     action: 'toggle-accent',
   },
   {
-    id: 'larsfaye',
-    title: 'larsfaye.com',
-    subtitle: 'Personal website',
-    href: 'https://larsfaye.com',
-    external: true,
-    icon: '↗',
+    id: 'wallpaper',
+    title: 'Start Background',
+    subtitle: 'Switch WP 8.1 parallax wallpaper',
+    icon: '◧',
     tileSize: 'sm',
-    variant: 'accent',
-    kind: 'link',
+    variant: 'accent-dim',
+    kind: 'action',
     defaultPinned: true,
+    action: 'toggle-wallpaper',
   },
 ];
 

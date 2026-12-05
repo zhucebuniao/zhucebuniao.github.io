@@ -1,0 +1,175 @@
+---
+import '../styles/projects.css';
+import githubData from '../data/github.json';
+
+const maxDayCount = Math.max(1, ...githubData.days.map((d) => d.count));
+function heatLevel(count: number): number {
+  if (count <= 0) return 0;
+  const ratio = count / maxDayCount;
+  if (ratio <= 0.25) return 1;
+  if (ratio <= 0.55) return 2;
+  if (ratio <= 0.8) return 3;
+  return 4;
+}
+
+const featured = [
+  {
+    name: '2048',
+    tag: 'Interactive · Local',
+    desc: 'Deep-space 2048 with Expectimax AI auto-play, undo history, and tactile board tilt.',
+    href: '/2048/',
+    external: false,
+  },
+  {
+    name: '3×3 Cube',
+    tag: 'Canvas 3D · Local',
+    desc: 'Zero-dependency 3D Rubik’s Cube with magnetic detent easing, shatter physics, and Web Audio SFX.',
+    href: '/cube/',
+    external: false,
+  },
+  {
+    name: 'TypeMaster',
+    tag: 'HTML · GitHub',
+    desc: 'Web-based typing speed and accuracy practice tool.',
+    href: 'https://github.com/zhucebuniao/typemaster',
+    external: true,
+  },
+  {
+    name: 'Mobile Game',
+    tag: 'Vue · GitHub',
+    desc: 'Mobile-first browser game experiment.',
+    href: 'https://github.com/zhucebuniao/mobile-game',
+    external: true,
+  },
+];
+
+const languages = Array.from(
+  new Set(githubData.repos.map((r) => r.language).filter(Boolean)),
+);
+---
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" id="meta-theme-color" content="#0050ef" />
+  <title>projects · zhucebuniao</title>
+  <meta name="description" content="Windows Phone Panorama Projects Hub" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+</head>
+<body>
+  <div class="pano-shell" id="pano-shell">
+    <div class="pano-bg" id="pano-bg" aria-hidden="true"></div>
+
+    <!-- Oversized WP Panorama Title (scrolls slower for parallax depth) -->
+    <header class="pano-header">
+      <h1 class="pano-title" id="pano-title">projects</h1>
+    </header>
+
+    <!-- Horizontally scrollable Panorama sections -->
+    <main class="pano-track" id="pano-track" aria-label="Projects panorama">
+      <!-- Section 1: Featured -->
+      <section class="pano-section" aria-labelledby="sec-featured">
+        <h2 class="sec-heading" id="sec-featured">featured</h2>
+        <div class="card-stack">
+          {featured.map((item) => (
+            <a
+              href={item.href}
+              target={item.external ? '_blank' : undefined}
+              rel={item.external ? 'noopener noreferrer' : undefined}
+              class="pano-card"
+            >
+              <span class="card-accent" aria-hidden="true"></span>
+              <div class="card-body">
+                <div class="card-top">
+                  <span class="card-name">{item.name}</span>
+                  <span class="card-tag">{item.tag}</span>
+                </div>
+                <p class="card-desc">{item.desc}</p>
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <!-- Section 2: Repositories -->
+      <section class="pano-section" aria-labelledby="sec-repos">
+        <h2 class="sec-heading" id="sec-repos">repositories</h2>
+        <div class="repo-list">
+          {githubData.repos.map((repo) => (
+            <a
+              href={repo.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="repo-item"
+            >
+              <div class="repo-row-top">
+                <span class="repo-name">{repo.name}</span>
+                <span class="repo-lang">{repo.language}</span>
+              </div>
+              {repo.description && <p class="repo-desc">{repo.description}</p>}
+              <span class="repo-date">Updated {repo.updatedAt.slice(0, 10)}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <!-- Section 3: Activity -->
+      <section class="pano-section" aria-labelledby="sec-activity">
+        <h2 class="sec-heading" id="sec-activity">activity</h2>
+        <div class="stat-grid">
+          <div class="stat-box">
+            <span class="stat-val">{githubData.publicRepos}</span>
+            <span class="stat-lbl">public repos</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-val">{githubData.recentTotal}</span>
+            <span class="stat-lbl">12w commits</span>
+          </div>
+        </div>
+
+        <div class="pano-heatmap-wrap">
+          <span class="heatmap-kicker">LAST 12 WEEKS</span>
+          <div class="pano-heatmap" aria-label="12 week contribution heatmap">
+            {githubData.days.map((d) => (
+              <span class={`hm-cell lv-${heatLevel(d.count)}`} title={`${d.date}: ${d.count}`}></span>
+            ))}
+          </div>
+          <span class="heatmap-sync">Synced {githubData.syncedAt.slice(0, 10)}</span>
+        </div>
+
+        <div class="lang-chips">
+          {languages.map((lang) => (
+            <span class="lang-chip">{lang}</span>
+          ))}
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom WP AppBar -->
+    <nav class="wp-appbar" aria-label="Navigation">
+      <a href="/" class="appbar-btn" aria-label="Back to Start" title="Start">
+        <span class="appbar-circle">←</span>
+        <span class="appbar-text">start</span>
+      </a>
+      <a
+        href={`https://github.com/${githubData.username}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="appbar-btn"
+        aria-label="Open GitHub"
+        title="GitHub"
+      >
+        <span class="appbar-circle">↗</span>
+        <span class="appbar-text">github</span>
+      </a>
+    </nav>
+  </div>
+
+  <script>
+    import '../scripts/projects.ts';
+  </script>
+</body>
+</html>

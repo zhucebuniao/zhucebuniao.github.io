@@ -1,5 +1,12 @@
-const CACHE_NAME = 'wp-os-v1';
-const PRECACHE_URLS = ['/', '/2048/', '/cube/', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'wp-os-v2';
+const PRECACHE_URLS = [
+  '/',
+  '/2048/',
+  '/cube/',
+  '/projects/',
+  '/manifest.webmanifest',
+  '/icon.svg',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -28,7 +35,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigation so deployments update immediately
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -42,7 +48,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)

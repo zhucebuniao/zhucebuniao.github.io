@@ -1,0 +1,333 @@
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --fg: #ffffff;
+  --fg-muted: rgba(255, 255, 255, 0.62);
+  --accent: #0050ef;
+  --accent-dim: #003ab0;
+  --shell-w: min(100vw, 480px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  height: 100dvh;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.pano-shell {
+  position: relative;
+  width: var(--shell-w);
+  height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pano-bg {
+  position: absolute;
+  inset: -20px -120px -20px -20px;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url('/assets/images/rainy-alley.jpg');
+  background-size: cover;
+  background-position: center;
+  opacity: 0.3;
+  filter: brightness(0.6) contrast(1.1);
+  transform: translate3d(var(--bg-x, 0px), 0, 0);
+  will-change: transform;
+}
+
+.pano-header,
+.pano-track,
+.wp-appbar {
+  position: relative;
+  z-index: 1;
+}
+
+/* Oversized Panorama Title */
+.pano-header {
+  flex: 0 0 auto;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 20px 6px;
+  overflow: hidden;
+}
+
+.pano-title {
+  font-size: 62px;
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  transform: translate3d(var(--title-x, 0px), 0, 0);
+  will-change: transform;
+}
+
+/* Horizontal Panorama Track with peek of next pane */
+.pano-track {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 12px 20px 16px;
+  gap: 24px;
+}
+
+.pano-track::-webkit-scrollbar {
+  display: none;
+}
+
+.pano-section {
+  flex: 0 0 84%;
+  height: 100%;
+  scroll-snap-align: start;
+  overflow-y: auto;
+  padding-bottom: 16px;
+  scrollbar-width: none;
+}
+
+.pano-section::-webkit-scrollbar {
+  display: none;
+}
+
+.sec-heading {
+  font-size: 28px;
+  font-weight: 300;
+  margin-bottom: 14px;
+  color: var(--accent);
+}
+
+/* Featured Cards */
+.card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pano-card {
+  display: flex;
+  text-decoration: none;
+  color: var(--fg);
+  background: rgba(18, 20, 28, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: transform 0.14s ease, border-color 0.2s ease;
+}
+
+.pano-card:active {
+  transform: scale(0.98);
+  border-color: var(--accent);
+}
+
+.card-accent {
+  width: 6px;
+  flex-shrink: 0;
+  background: var(--accent);
+}
+
+.card-body {
+  padding: 12px 14px;
+  flex: 1;
+}
+
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.card-name {
+  font-size: 19px;
+  font-weight: 400;
+}
+
+.card-tag {
+  font-size: 11px;
+  color: var(--fg-muted);
+  letter-spacing: 0.04em;
+}
+
+.card-desc {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+
+/* Repository List */
+.repo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.repo-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-decoration: none;
+  color: var(--fg);
+  padding: 10px 12px;
+  background: rgba(18, 20, 28, 0.72);
+  border-left: 3px solid var(--accent);
+}
+
+.repo-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.repo-name {
+  font-size: 17px;
+  font-weight: 400;
+}
+
+.repo-lang {
+  font-size: 11px;
+  padding: 2px 6px;
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.repo-desc {
+  font-size: 13px;
+  color: var(--fg-muted);
+  line-height: 1.4;
+}
+
+.repo-date {
+  font-size: 11px;
+  opacity: 0.5;
+  margin-top: 2px;
+}
+
+/* Activity Stats & Heatmap */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.stat-box {
+  background: color-mix(in srgb, var(--accent) 76%, transparent);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-val {
+  font-size: 36px;
+  font-weight: 200;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-lbl {
+  font-size: 12px;
+  opacity: 0.85;
+  margin-top: 4px;
+}
+
+.pano-heatmap-wrap {
+  background: rgba(18, 20, 28, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.heatmap-kicker {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--fg-muted);
+  margin-bottom: 10px;
+}
+
+.pano-heatmap {
+  display: grid;
+  grid-template-rows: repeat(7, 14px);
+  grid-auto-flow: column;
+  gap: 4px;
+}
+
+.hm-cell {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hm-cell.lv-1 { background: color-mix(in srgb, var(--accent) 38%, #161820); }
+.hm-cell.lv-2 { background: color-mix(in srgb, var(--accent) 62%, #161820); }
+.hm-cell.lv-3 { background: color-mix(in srgb, var(--accent) 84%, #ffffff 10%); }
+.hm-cell.lv-4 { background: color-mix(in srgb, var(--accent) 100%, #ffffff 22%); }
+
+.heatmap-sync {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  opacity: 0.5;
+}
+
+.lang-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lang-chip {
+  font-size: 12px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.4);
+}
+
+/* Bottom WP AppBar */
+.wp-appbar {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  gap: 44px;
+  padding: 10px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: rgba(16, 16, 20, 0.94);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.appbar-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+  color: var(--fg);
+}
+
+.appbar-circle {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--fg);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+}
+
+.appbar-text {
+  font-size: 11px;
+  opacity: 0.78;
+}
