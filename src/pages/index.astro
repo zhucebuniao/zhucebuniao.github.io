@@ -72,176 +72,143 @@ const latestRepoDate = githubData.latestRepo?.updatedAt
           {APPS.map((app) => {
             const sizeClass = `tile-${app.tileSize}`;
             const variantClass = app.variant === 'dark' ? 'tile-dark' : app.variant;
-            const commonAttrs = {
-              'data-app-id': app.id,
-              'data-default-size': app.tileSize,
-              'data-size': app.tileSize,
-              'data-default-pinned': String(app.defaultPinned),
-              'data-tilt': '',
-            };
-
-            const editControls = (
-              <div class="tile-edit-controls" aria-hidden="true">
-                <button
-                  type="button"
-                  class="tile-ctrl ctrl-unpin"
-                  data-edit-unpin={app.id}
-                  title="Unpin"
-                >
-                  ×
-                </button>
-                <button
-                  type="button"
-                  class="tile-ctrl ctrl-resize"
-                  data-edit-resize={app.id}
-                  title="Resize"
-                >
-                  ⤢
-                </button>
-              </div>
-            );
-
-            if (app.live === '2048') {
-              return (
-                <a
-                  href={app.href}
-                  class={`tile ${sizeClass} ${variantClass}`}
-                  data-live-tile
-                  data-internal
-                  {...commonAttrs}
-                >
-                  <div class="tile-flip">
-                    <div class="tile-face tile-front">
-                      <span class="tile-hero">2048</span>
-                      <span class="tile-label">{app.title}</span>
-                    </div>
-                    <div class="tile-face tile-back">
-                      <span class="tile-kicker">BEST SCORE</span>
-                      <span class="tile-metric" id="score-2048">0</span>
-                      <span class="tile-label">Tap to continue</span>
-                    </div>
-                  </div>
-                  {editControls}
-                </a>
-              );
-            }
-
-            if (app.live === 'cube') {
-              return (
-                <a
-                  href={app.href}
-                  class={`tile ${sizeClass} ${variantClass}`}
-                  data-internal
-                  {...commonAttrs}
-                >
-                  <div class="mini-cube-stage" aria-hidden="true">
-                    <div class="mini-cube">
-                      <span class="face f-front"></span>
-                      <span class="face f-back"></span>
-                      <span class="face f-right"></span>
-                      <span class="face f-left"></span>
-                      <span class="face f-top"></span>
-                      <span class="face f-bottom"></span>
-                    </div>
-                  </div>
-                  <span class="tile-label">{app.title}</span>
-                  {editControls}
-                </a>
-              );
-            }
-
-            if (app.live === 'clock') {
-              return (
-                <div class={`tile ${sizeClass} ${variantClass}`} data-live-tile {...commonAttrs}>
-                  <div class="tile-flip">
-                    <div class="tile-face tile-front clock-face">
-                      <span class="clock-time" id="tile-clock">00:00</span>
-                      <span class="clock-date" id="tile-date">---</span>
-                      <span class="tile-label">{app.title}</span>
-                    </div>
-                    <div class="tile-face tile-back clock-face">
-                      <span class="tile-kicker">YEAR PROGRESS</span>
-                      <span class="tile-metric" id="year-progress">--%</span>
-                      <span class="tile-label" id="year-label">2026</span>
-                    </div>
-                  </div>
-                  {editControls}
-                </div>
-              );
-            }
-
-            if (app.live === 'github') {
-              return (
-                <a
-                  href={app.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class={`tile ${sizeClass} ${variantClass} tile-github`}
-                  data-live-tile
-                  {...commonAttrs}
-                >
-                  <div class="tile-flip">
-                    <div class="tile-face tile-front gh-front">
-                      <div class="gh-head">
-                        <span class="gh-title">@{githubData.username}</span>
-                        <span class="gh-count">{githubData.recentTotal} / 12w</span>
-                      </div>
-                      <div class="gh-heatmap" aria-hidden="true">
-                        {githubData.days.map((d) => (
-                          <span class={`gh-cell lv-${heatLevel(d.count)}`} title={`${d.date}: ${d.count}`}></span>
-                        ))}
-                      </div>
-                      <span class="tile-label">GitHub</span>
-                    </div>
-                    <div class="tile-face tile-back gh-back">
-                      <span class="tile-kicker">LATEST REPO</span>
-                      <span class="gh-repo-name">{latestRepoName}</span>
-                      <span class="gh-repo-meta">{latestRepoDate} · {githubData.publicRepos} public repos</span>
-                      <span class="tile-label">GitHub</span>
-                    </div>
-                  </div>
-                  {editControls}
-                </a>
-              );
-            }
-
-            if (app.action) {
-              return (
-                <button
-                  type="button"
-                  class={`tile ${sizeClass} ${variantClass}`}
-                  data-action={app.action}
-                  aria-label={app.title}
-                  title={app.subtitle}
-                  {...commonAttrs}
-                >
-                  <span class="tile-sm-icon">{app.icon}</span>
-                  <span class="tile-label tile-label-auto">{app.title}</span>
-                  {editControls}
-                </button>
-              );
-            }
+            const isLive = app.live === '2048' || app.live === 'clock' || app.live === 'github';
+            const extraClass = app.live === 'github' ? 'tile-github' : '';
 
             return (
-              <a
-                href={app.href}
-                target={app.external ? '_blank' : undefined}
-                rel={app.external ? 'noopener noreferrer' : undefined}
-                class={`tile ${sizeClass} ${variantClass}`}
-                data-internal={!app.external ? '' : undefined}
-                aria-label={app.title}
-                title={app.title}
-                {...commonAttrs}
+              <div
+                class={`tile ${sizeClass} ${variantClass} ${extraClass}`.trim()}
+                data-app-id={app.id}
+                data-default-size={app.tileSize}
+                data-size={app.tileSize}
+                data-default-pinned={String(app.defaultPinned)}
+                data-live-tile={isLive ? '' : undefined}
+                data-tilt
               >
-                <span class={app.tileSize === 'sm' ? 'tile-sm-icon' : 'tile-glyph'}>
-                  {app.icon}
-                </span>
-                {app.id === 'projects' && (
-                  <span class="tile-badge">{githubData.publicRepos}</span>
+                {app.live === '2048' ? (
+                  <a href={app.href} class="tile-main" data-internal aria-label={app.title}>
+                    <div class="tile-flip">
+                      <div class="tile-face tile-front">
+                        <span class="tile-hero">2048</span>
+                        <span class="tile-label">{app.title}</span>
+                      </div>
+                      <div class="tile-face tile-back">
+                        <span class="tile-kicker">BEST SCORE</span>
+                        <span class="tile-metric" id="score-2048">0</span>
+                        <span class="tile-label">Tap to continue</span>
+                      </div>
+                    </div>
+                  </a>
+                ) : app.live === 'cube' ? (
+                  <a href={app.href} class="tile-main" data-internal aria-label={app.title}>
+                    <div class="mini-cube-stage" aria-hidden="true">
+                      <div class="mini-cube">
+                        <span class="face f-front"></span>
+                        <span class="face f-back"></span>
+                        <span class="face f-right"></span>
+                        <span class="face f-left"></span>
+                        <span class="face f-top"></span>
+                        <span class="face f-bottom"></span>
+                      </div>
+                    </div>
+                    <span class="tile-label">{app.title}</span>
+                  </a>
+                ) : app.live === 'clock' ? (
+                  <div class="tile-main">
+                    <div class="tile-flip">
+                      <div class="tile-face tile-front clock-face">
+                        <span class="clock-time" id="tile-clock">00:00</span>
+                        <span class="clock-date" id="tile-date">---</span>
+                        <span class="tile-label">{app.title}</span>
+                      </div>
+                      <div class="tile-face tile-back clock-face">
+                        <span class="tile-kicker">YEAR PROGRESS</span>
+                        <span class="tile-metric" id="year-progress">--%</span>
+                        <span class="tile-label" id="year-label">2026</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : app.live === 'github' ? (
+                  <a
+                    href={app.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="tile-main"
+                    aria-label={app.title}
+                  >
+                    <div class="tile-flip">
+                      <div class="tile-face tile-front gh-front">
+                        <div class="gh-head">
+                          <span class="gh-title">@{githubData.username}</span>
+                          <span class="gh-count">{githubData.recentTotal} / 12w</span>
+                        </div>
+                        <div class="gh-heatmap" aria-hidden="true">
+                          {githubData.days.map((d) => (
+                            <span class={`gh-cell lv-${heatLevel(d.count)}`} title={`${d.date}: ${d.count}`}></span>
+                          ))}
+                        </div>
+                        <span class="tile-label">GitHub</span>
+                      </div>
+                      <div class="tile-face tile-back gh-back">
+                        <span class="tile-kicker">LATEST REPO</span>
+                        <span class="gh-repo-name">{latestRepoName}</span>
+                        <span class="gh-repo-meta">{latestRepoDate} · {githubData.publicRepos} public repos</span>
+                        <span class="tile-label">GitHub</span>
+                      </div>
+                    </div>
+                  </a>
+                ) : app.action ? (
+                  <button
+                    type="button"
+                    class="tile-main"
+                    data-action={app.action}
+                    aria-label={app.title}
+                    title={app.subtitle}
+                  >
+                    <span class="tile-sm-icon">{app.icon}</span>
+                    <span class="tile-label tile-label-auto">{app.title}</span>
+                  </button>
+                ) : (
+                  <a
+                    href={app.href}
+                    target={app.external ? '_blank' : undefined}
+                    rel={app.external ? 'noopener noreferrer' : undefined}
+                    class="tile-main"
+                    data-internal={!app.external ? '' : undefined}
+                    aria-label={app.title}
+                    title={app.title}
+                  >
+                    <span class={app.tileSize === 'sm' ? 'tile-sm-icon' : 'tile-glyph'}>
+                      {app.icon}
+                    </span>
+                    {app.id === 'projects' && (
+                      <span class="tile-badge">{githubData.publicRepos}</span>
+                    )}
+                    <span class="tile-label tile-label-auto">{app.title}</span>
+                  </a>
                 )}
-                <span class="tile-label tile-label-auto">{app.title}</span>
-                {editControls}
-              </a>
+
+                <div class="tile-edit-controls">
+                  <button
+                    type="button"
+                    class="tile-ctrl ctrl-unpin"
+                    data-edit-unpin={app.id}
+                    aria-label={`Unpin ${app.title}`}
+                    title="Unpin"
+                  >
+                    ×
+                  </button>
+                  <button
+                    type="button"
+                    class="tile-ctrl ctrl-resize"
+                    data-edit-resize={app.id}
+                    aria-label={`Resize ${app.title}`}
+                    title="Resize"
+                  >
+                    ⤢
+                  </button>
+                </div>
+              </div>
             );
           })}
         </section>

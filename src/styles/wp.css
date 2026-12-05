@@ -216,14 +216,10 @@ input {
 
 .tile {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
+  display: block;
   color: var(--fg);
   border: none;
   border-radius: 0;
-  cursor: pointer;
   overflow: hidden;
   transform-style: preserve-3d;
   transition: transform 0.14s ease-out, background-color 0.25s ease, opacity 0.2s ease;
@@ -232,6 +228,21 @@ input {
 
 .tile[hidden] {
   display: none;
+}
+
+.tile-main {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transform-style: preserve-3d;
 }
 
 .tile-sm { grid-column: span 1; grid-row: span 1; }
