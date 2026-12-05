@@ -102,20 +102,9 @@ const latestRepoDate = githubData.latestRepo?.updatedAt
       </div>
     </div>
 
-    <!-- Persistent Status Bar (Tap or Pull Down for Action Center) -->
+    <!-- Minimal Safe-Area Top Pull Handle for Action Center (Uses Native Phone Status Bar) -->
     <header class="wp-status" id="wp-status" role="button" tabindex="0" aria-label="Open Action Center" title="Tap or pull down for Action Center">
-      <div class="wp-signals">
-        <span class="bar b1"></span>
-        <span class="bar b2"></span>
-        <span class="bar b3"></span>
-        <span class="bar b4"></span>
-        <span class="wp-net">5G</span>
-      </div>
-      <div class="wp-status-center" aria-hidden="true">⌄</div>
-      <div class="wp-status-right">
-        <span class="wp-page-indicator" id="page-indicator">START</span>
-        <span class="wp-clock-mini" id="status-clock">00:00</span>
-      </div>
+      <span class="wp-status-handle" aria-hidden="true"></span>
     </header>
 
     <!-- Edit Mode Bar (shown on long-press) -->

@@ -326,55 +326,26 @@ input {
   z-index: 1;
 }
 
-/* Status bar */
+/* Minimal top pull-down handle below native phone status bar */
 .wp-status {
   flex: 0 0 auto;
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) var(--pad) 10px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  opacity: 0.9;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) var(--pad) 8px;
   cursor: pointer;
 }
 
-.wp-status-center {
-  font-size: 12px;
-  opacity: 0.45;
-  line-height: 1;
+.wp-status-handle {
+  width: 34px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.26);
+  transition: background-color 0.2s ease, width 0.2s ease;
 }
 
-.wp-status-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.wp-page-indicator {
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  opacity: 0.6;
-}
-
-.wp-signals {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-}
-
-.wp-signals .bar {
-  width: 3px;
-  background: var(--fg);
-}
-.wp-signals .b1 { height: 4px; }
-.wp-signals .b2 { height: 7px; }
-.wp-signals .b3 { height: 10px; }
-.wp-signals .b4 { height: 13px; }
-.wp-net {
-  margin-left: 6px;
-  font-size: 11px;
+.wp-status:active .wp-status-handle {
+  width: 44px;
+  background: var(--accent);
 }
 
 /* Edit Mode Bar */

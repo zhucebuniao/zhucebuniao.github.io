@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wp-os-v4';
+const CACHE_NAME = 'wp-os-v5';
 const PRECACHE_URLS = [
   '/',
   '/2048/',

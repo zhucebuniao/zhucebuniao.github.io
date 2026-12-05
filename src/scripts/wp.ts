@@ -230,7 +230,6 @@ function syncLiveTileData() {
 syncLiveTileData();
 
 /* 4. Live clock & year progress */
-const statusClock = document.getElementById('status-clock');
 const tileClock = document.getElementById('tile-clock');
 const tileDate = document.getElementById('tile-date');
 const lockTime = document.getElementById('lock-time');
@@ -254,7 +253,6 @@ function updateClock() {
     day: 'numeric',
   });
 
-  if (statusClock) statusClock.textContent = timeStr;
   if (tileClock) tileClock.textContent = timeStr;
   if (tileDate) tileDate.textContent = shortDate;
   if (lockTime) lockTime.textContent = timeStr;
@@ -378,7 +376,7 @@ statusHeader?.addEventListener('keydown', (e) => {
   }
 });
 
-// Pull down from top status bar
+// Pull down from top handle
 let topPullY = 0;
 statusHeader?.addEventListener(
   'touchstart',
@@ -711,7 +709,6 @@ tileGrid?.addEventListener(
 
 /* 9. Dual-Pane Start <-> All Apps swipe & button switching */
 const pager = document.getElementById('wp-pager');
-const pageIndicator = document.getElementById('page-indicator');
 let currentPane: 0 | 1 = 0;
 
 function setPane(next: 0 | 1) {
@@ -723,9 +720,6 @@ function setPane(next: 0 | 1) {
   }
   if (!reducedMotion) {
     document.documentElement.style.setProperty('--parallax-x', next === 0 ? '0px' : '-28px');
-  }
-  if (pageIndicator) {
-    pageIndicator.textContent = next === 0 ? 'START' : 'APPS';
   }
 }
 
