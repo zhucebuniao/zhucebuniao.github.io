@@ -1,7 +1,67 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#000000"/>
-  <rect x="88" y="88" width="156" height="156" fill="#0050EF"/>
-  <rect x="268" y="88" width="156" height="156" fill="#0050EF"/>
-  <rect x="88" y="268" width="156" height="156" fill="#0050EF"/>
-  <rect x="268" y="268" width="156" height="156" fill="#003AB0"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#141c2e"/>
+      <stop offset="100%" stop-color="#070a12"/>
+    </linearGradient>
+    <radialGradient id="g-red" cx="33%" cy="33%" r="36%">
+      <stop offset="0%" stop-color="#f25022" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#f25022" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-green" cx="67%" cy="33%" r="36%">
+      <stop offset="0%" stop-color="#7fba00" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#7fba00" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-blue" cx="33%" cy="67%" r="36%">
+      <stop offset="0%" stop-color="#00a4ef" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#00a4ef" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="g-yellow" cx="67%" cy="67%" r="36%">
+      <stop offset="0%" stop-color="#ffb900" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#ffb900" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="p-red" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#ff6a4d"/>
+      <stop offset="100%" stop-color="#dc2a2a"/>
+    </linearGradient>
+    <linearGradient id="p-green" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#98e834"/>
+      <stop offset="100%" stop-color="#44b21c"/>
+    </linearGradient>
+    <linearGradient id="p-blue" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#40c6ff"/>
+      <stop offset="100%" stop-color="#006ceb"/>
+    </linearGradient>
+    <linearGradient id="p-yellow" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#ffdc40"/>
+      <stop offset="100%" stop-color="#f09400"/>
+    </linearGradient>
+    <linearGradient id="glass-rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.36"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="0.8" y2="0.9">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#g-red)"/>
+  <rect width="512" height="512" fill="url(#g-green)"/>
+  <rect width="512" height="512" fill="url(#g-blue)"/>
+  <rect width="512" height="512" fill="url(#g-yellow)"/>
+
+  <rect x="36" y="36" width="440" height="440" rx="92" fill="#ffffff" fill-opacity="0.03" stroke="url(#glass-rim)" stroke-opacity="0.35" stroke-width="2"/>
+
+  <!-- Classic 4-color Liquid Glass Windows panes -->
+  <g transform="skewX(-2)">
+    <rect x="104" y="102" width="142" height="142" rx="20" fill="url(#p-red)" fill-opacity="0.92" stroke="url(#glass-rim)" stroke-width="2.5"/>
+    <rect x="272" y="92" width="142" height="142" rx="20" fill="url(#p-green)" fill-opacity="0.92" stroke="url(#glass-rim)" stroke-width="2.5"/>
+    <rect x="104" y="272" width="142" height="142" rx="20" fill="url(#p-blue)" fill-opacity="0.92" stroke="url(#glass-rim)" stroke-width="2.5"/>
+    <rect x="272" y="262" width="142" height="142" rx="20" fill="url(#p-yellow)" fill-opacity="0.92" stroke="url(#glass-rim)" stroke-width="2.5"/>
+  </g>
+
+  <rect width="512" height="512" fill="url(#lens)"/>
 </svg>

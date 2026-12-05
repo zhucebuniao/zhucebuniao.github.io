@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wp-os-v2';
+const CACHE_NAME = 'wp-os-v3';
 const PRECACHE_URLS = [
   '/',
   '/2048/',
@@ -6,6 +6,9 @@ const PRECACHE_URLS = [
   '/projects/',
   '/manifest.webmanifest',
   '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
