@@ -11,8 +11,8 @@ A mobile-first **Windows Phone 8.1 (Metro UI)** personal Web OS built with **Ast
 - `/notes/` — Offline **Quick Notes** with Markdown copy/export and pinned-note Live Tile sync.
 - `/focus/` — **Focus Pomodoro** timer with procedural Web Audio rain noise and daily minutes Live Tile sync.
 - `/projects/` — Windows Phone **Panorama** hub aggregating featured apps, public GitHub repositories, and a 12-week contribution heatmap.
-- `/settings/` — **Settings & Cloud Sync**: Multi-device sync via a private GitHub Gist (`wp-os-backup.json`) for notes, focus log, game scores, themes, and tile layout, plus offline JSON export/import.
 - `/sh/` — **wp / sh** Cortana-inspired command console (`help`, `stats`, `ls`, `accent`, quick app launch).
+- `/settings/` — **Settings & Cloud Sync**: multi-device sync via a private GitHub Gist (`wp-os-state.json`) plus local JSON export/import backup.
 
 All subpages share the unified WP bottom virtual navigation bar (`←` Back / `⊞` Start / `🔍` `/sh/`).
 

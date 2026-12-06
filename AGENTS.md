@@ -14,7 +14,7 @@ Guidelines for coding agents working in this repository.
 - `src/data/apps.ts` — Central app registry (`APPS`) driving Start screen tiles and alphabetical All Apps drawer.
 - `src/data/github.json` — Synced public repository list and 12-week contribution heatmap data.
 - `src/pages/index.astro` — Start Screen, All Apps, Action Center, and Lock Screen (`/`).
-- `src/pages/2048.astro`, `cube.astro`, `snake.astro`, `notes.astro`, `focus.astro`, `projects.astro`, `settings.astro`, `sh.astro` — Standalone micro-apps.
+- `src/pages/2048.astro`, `cube.astro`, `snake.astro`, `notes.astro`, `focus.astro`, `projects.astro`, `sh.astro`, `settings.astro` — Standalone micro-apps.
 - `src/scripts/` & `src/styles/` — Corresponding vanilla TS controllers and Metro CSS stylesheets.
 - `scripts/generate-icons.mjs` — Zero-dependency PNG icon renderer.
 - `scripts/fetch-github.mjs` — Zero-dependency Node 20 GitHub activity/repo sync script.

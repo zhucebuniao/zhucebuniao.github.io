@@ -10,6 +10,7 @@ import WpNavBar from '../components/WpNavBar.astro';
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" id="meta-theme-color" content="#0050ef" />
   <title>settings · WP</title>
+  <meta name="description" content="WP Web OS Settings & GitHub Gist Cloud Sync" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
 </head>
@@ -17,95 +18,110 @@ import WpNavBar from '../components/WpNavBar.astro';
   <main class="settings-shell">
     <header class="settings-header">
       <h1 class="settings-title">settings</h1>
-      <span class="settings-sub">cloud sync &amp; system</span>
+      <span class="settings-sub">cloud sync &amp; local data</span>
     </header>
 
     <div class="settings-scroll">
       <!-- Cloud Sync via Private GitHub Gist -->
-      <section class="sec-block" aria-labelledby="sec-sync">
-        <h2 class="sec-heading" id="sec-sync">github gist sync</h2>
-        <p class="sec-desc">
-          Sync notes, focus log, 2048 &amp; Snake scores, theme, and tile layout across devices via a private Gist (<code>wp-os-sync.json</code>). Token stays only on this device.
+      <section class="s-section" aria-labelledby="sec-sync">
+        <h2 class="s-heading" id="sec-sync">github gist sync</h2>
+        <p class="s-desc">
+          Sync notes, focus minutes, 2048 &amp; Snake scores, and Start tile layout across devices using a private GitHub Gist.
+          Your token is stored only in this device’s <code>localStorage</code>.
         </p>
 
-        <label class="field">
-          <span class="field-lbl">PERSONAL ACCESS TOKEN (GIST SCOPE)</span>
-          <div class="input-row">
+        <div class="s-field">
+          <label class="s-label" for="gist-token">PERSONAL ACCESS TOKEN (GIST SCOPE)</label>
+          <div class="s-input-row">
             <input
               type="password"
               id="gist-token"
-              class="metro-input"
+              class="s-input"
               placeholder="ghp_... or github_pat_..."
               autocomplete="off"
               spellcheck="false"
             />
-            <button type="button" class="metro-btn" id="toggle-token" aria-label="Show or hide token">show</button>
+            <button type="button" class="s-mini-btn" id="toggle-token-vis" aria-label="Toggle token visibility">show</button>
           </div>
-        </label>
+        </div>
 
-        <label class="field">
-          <span class="field-lbl">PRIVATE GIST ID (OPTIONAL — AUTO-CREATED / AUTO-FOUND)</span>
-          <div class="input-row">
-            <input
-              type="text"
-              id="gist-id"
-              class="metro-input"
-              placeholder="Leave blank on first sync"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <button type="button" class="metro-btn" id="find-gist">find</button>
-          </div>
-        </label>
+        <div class="s-field">
+          <label class="s-label" for="gist-id">GIST ID (LEAVE BLANK TO AUTO-CREATE PRIVATE GIST)</label>
+          <input
+            type="text"
+            id="gist-id"
+            class="s-input"
+            placeholder="auto-filled after first push"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
 
-        <div class="sync-actions">
+        <div class="s-btn-grid">
           <button type="button" class="metro-btn primary" id="btn-push">↑ push to cloud</button>
           <button type="button" class="metro-btn" id="btn-pull">↓ pull from cloud</button>
         </div>
 
-        <div class="sync-status-box">
-          <span class="status-msg" id="sync-status" aria-live="polite">Ready</span>
-          <span class="status-meta" id="sync-meta">Not synced yet</span>
+        <div class="s-meta-row">
+          <span class="s-status" id="sync-status" aria-live="polite">Ready</span>
+          <a href="#" id="gist-link" class="s-link" target="_blank" rel="noopener noreferrer" hidden>open gist ↗</a>
+        </div>
+
+        <div class="s-btn-row-sub">
+          <button type="button" class="metro-btn ghost" id="btn-save-cfg">save config</button>
+          <button type="button" class="metro-btn danger" id="btn-clear-cfg">clear token</button>
+        </div>
+
+        <details class="s-help">
+          <summary>How to create a Gist-only token</summary>
+          <ol>
+            <li>Open GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic).</li>
+            <li>Click <strong>Generate new token (classic)</strong> and check only the <code>gist</code> scope.</li>
+            <li>Paste the token above and tap <strong>push to cloud</strong>. A secret Gist will be created automatically.</li>
+            <li>On another device, enter the same token + Gist ID and tap <strong>pull from cloud</strong>.</li>
+          </ol>
+        </details>
+      </section>
+
+      <!-- Current Device Data Overview -->
+      <section class="s-section" aria-labelledby="sec-data">
+        <h2 class="s-heading" id="sec-data">synced payload</h2>
+        <div class="overview-grid" id="overview-grid">
+          <div class="ov-item">
+            <span class="ov-k">NOTES</span>
+            <span class="ov-v" id="ov-notes">0</span>
+          </div>
+          <div class="ov-item">
+            <span class="ov-k">FOCUS TODAY</span>
+            <span class="ov-v" id="ov-focus">0m</span>
+          </div>
+          <div class="ov-item">
+            <span class="ov-k">2048 BEST</span>
+            <span class="ov-v" id="ov-2048">0</span>
+          </div>
+          <div class="ov-item">
+            <span class="ov-k">SNAKE BEST</span>
+            <span class="ov-v" id="ov-snake">0</span>
+          </div>
+          <div class="ov-item">
+            <span class="ov-k">PINNED TILES</span>
+            <span class="ov-v" id="ov-tiles">0</span>
+          </div>
+          <div class="ov-item">
+            <span class="ov-k">LAST SYNC</span>
+            <span class="ov-v ov-sm" id="ov-last-sync">never</span>
+          </div>
         </div>
       </section>
 
-      <!-- Snapshot Summary -->
-      <section class="sec-block" aria-labelledby="sec-data">
-        <h2 class="sec-heading" id="sec-data">synced data</h2>
-        <div class="summary-grid" id="summary-grid">
-          <div class="sum-item">
-            <span class="sum-val" id="sum-notes">0</span>
-            <span class="sum-lbl">notes</span>
-          </div>
-          <div class="sum-item">
-            <span class="sum-val" id="sum-focus">0m</span>
-            <span class="sum-lbl">focus today</span>
-          </div>
-          <div class="sum-item">
-            <span class="sum-val" id="sum-2048">0</span>
-            <span class="sum-lbl">2048 best</span>
-          </div>
-          <div class="sum-item">
-            <span class="sum-val" id="sum-snake">0</span>
-            <span class="sum-lbl">snake best</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Offline Local Backup -->
-      <section class="sec-block" aria-labelledby="sec-backup">
-        <h2 class="sec-heading" id="sec-backup">local snapshot</h2>
-        <div class="sync-actions">
+      <!-- Offline JSON Backup -->
+      <section class="s-section" aria-labelledby="sec-local">
+        <h2 class="s-heading" id="sec-local">local backup</h2>
+        <div class="s-btn-grid">
           <button type="button" class="metro-btn" id="btn-export">export json</button>
           <button type="button" class="metro-btn" id="btn-import">import json</button>
-          <input type="file" id="import-file" accept="application/json,.json" hidden />
         </div>
-      </section>
-
-      <!-- Credentials & Danger Zone -->
-      <section class="sec-block" aria-labelledby="sec-cred">
-        <h2 class="sec-heading" id="sec-cred">device credentials</h2>
-        <button type="button" class="metro-btn danger" id="btn-clear-cred">clear local token &amp; gist id</button>
+        <input type="file" id="import-file" accept="application/json,.json" hidden />
       </section>
     </div>
   </main>
