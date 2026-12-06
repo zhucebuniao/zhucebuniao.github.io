@@ -10,7 +10,6 @@ import WpNavBar from '../components/WpNavBar.astro';
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" id="meta-theme-color" content="#0050ef" />
   <title>settings · WP</title>
-  <meta name="description" content="WP Web OS Settings & Private GitHub Gist Cloud Sync" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
 </head>
@@ -18,91 +17,97 @@ import WpNavBar from '../components/WpNavBar.astro';
   <main class="settings-shell">
     <header class="settings-header">
       <h1 class="settings-title">settings</h1>
-      <span class="sync-badge" id="last-sync-badge">not synced</span>
+      <span class="settings-sub">cloud sync &amp; system</span>
     </header>
 
-    <!-- Local Data Overview -->
-    <section class="settings-section" aria-labelledby="sec-overview">
-      <h2 class="sec-title" id="sec-overview">local snapshot</h2>
-      <div class="stat-grid">
-        <div class="stat-item">
-          <span class="stat-val" id="ov-notes">0</span>
-          <span class="stat-lbl">notes</span>
+    <div class="settings-scroll">
+      <!-- Cloud Sync via Private GitHub Gist -->
+      <section class="sec-block" aria-labelledby="sec-sync">
+        <h2 class="sec-heading" id="sec-sync">github gist sync</h2>
+        <p class="sec-desc">
+          Sync notes, focus log, 2048 &amp; Snake scores, theme, and tile layout across devices via a private Gist (<code>wp-os-sync.json</code>). Token stays only on this device.
+        </p>
+
+        <label class="field">
+          <span class="field-lbl">PERSONAL ACCESS TOKEN (GIST SCOPE)</span>
+          <div class="input-row">
+            <input
+              type="password"
+              id="gist-token"
+              class="metro-input"
+              placeholder="ghp_... or github_pat_..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" class="metro-btn" id="toggle-token" aria-label="Show or hide token">show</button>
+          </div>
+        </label>
+
+        <label class="field">
+          <span class="field-lbl">PRIVATE GIST ID (OPTIONAL — AUTO-CREATED / AUTO-FOUND)</span>
+          <div class="input-row">
+            <input
+              type="text"
+              id="gist-id"
+              class="metro-input"
+              placeholder="Leave blank on first sync"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" class="metro-btn" id="find-gist">find</button>
+          </div>
+        </label>
+
+        <div class="sync-actions">
+          <button type="button" class="metro-btn primary" id="btn-push">↑ push to cloud</button>
+          <button type="button" class="metro-btn" id="btn-pull">↓ pull from cloud</button>
         </div>
-        <div class="stat-item">
-          <span class="stat-val" id="ov-focus">0m</span>
-          <span class="stat-lbl">focus</span>
+
+        <div class="sync-status-box">
+          <span class="status-msg" id="sync-status" aria-live="polite">Ready</span>
+          <span class="status-meta" id="sync-meta">Not synced yet</span>
         </div>
-        <div class="stat-item">
-          <span class="stat-val" id="ov-2048">0</span>
-          <span class="stat-lbl">2048 best</span>
+      </section>
+
+      <!-- Snapshot Summary -->
+      <section class="sec-block" aria-labelledby="sec-data">
+        <h2 class="sec-heading" id="sec-data">synced data</h2>
+        <div class="summary-grid" id="summary-grid">
+          <div class="sum-item">
+            <span class="sum-val" id="sum-notes">0</span>
+            <span class="sum-lbl">notes</span>
+          </div>
+          <div class="sum-item">
+            <span class="sum-val" id="sum-focus">0m</span>
+            <span class="sum-lbl">focus today</span>
+          </div>
+          <div class="sum-item">
+            <span class="sum-val" id="sum-2048">0</span>
+            <span class="sum-lbl">2048 best</span>
+          </div>
+          <div class="sum-item">
+            <span class="sum-val" id="sum-snake">0</span>
+            <span class="sum-lbl">snake best</span>
+          </div>
         </div>
-        <div class="stat-item">
-          <span class="stat-val" id="ov-snake">0</span>
-          <span class="stat-lbl">snake best</span>
+      </section>
+
+      <!-- Offline Local Backup -->
+      <section class="sec-block" aria-labelledby="sec-backup">
+        <h2 class="sec-heading" id="sec-backup">local snapshot</h2>
+        <div class="sync-actions">
+          <button type="button" class="metro-btn" id="btn-export">export json</button>
+          <button type="button" class="metro-btn" id="btn-import">import json</button>
+          <input type="file" id="import-file" accept="application/json,.json" hidden />
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- Private GitHub Gist Cloud Sync -->
-    <section class="settings-section" aria-labelledby="sec-gist">
-      <h2 class="sec-title" id="sec-gist">github gist cloud sync</h2>
-      <p class="sec-desc">
-        Sync notes, focus log, game high scores, theme &amp; tile layout across devices via a private GitHub Gist (<code>wp-os-backup.json</code>). Token is stored only on this device.
-      </p>
-
-      <div class="field-group">
-        <label class="field-label" for="gist-token">GITHUB TOKEN (PAT · GIST SCOPE ONLY)</label>
-        <div class="input-row">
-          <input
-            type="password"
-            id="gist-token"
-            class="metro-input"
-            placeholder="ghp_... or github_pat_..."
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <button type="button" class="metro-btn" id="toggle-token-vis" aria-pressed="false">show</button>
-        </div>
-      </div>
-
-      <div class="field-group">
-        <label class="field-label" for="gist-id">PRIVATE GIST ID (OPTIONAL · AUTO-CREATED / AUTO-FOUND)</label>
-        <div class="input-row">
-          <input
-            type="text"
-            id="gist-id"
-            class="metro-input"
-            placeholder="leave blank on first push or pull"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <button type="button" class="metro-btn" id="btn-find-gist">locate</button>
-        </div>
-      </div>
-
-      <div class="action-grid">
-        <button type="button" class="metro-btn primary" id="btn-push">↑ push to cloud</button>
-        <button type="button" class="metro-btn accent-outline" id="btn-pull">↓ pull from cloud</button>
-      </div>
-
-      <div class="sub-actions">
-        <button type="button" class="text-btn" id="btn-save-cfg">save config</button>
-        <button type="button" class="text-btn danger" id="btn-clear-cfg">clear token</button>
-      </div>
-
-      <p class="status-box" id="sync-status" aria-live="polite">Ready. Create a PAT with only "Gists" read/write permission.</p>
-    </section>
-
-    <!-- Offline Local JSON Backup -->
-    <section class="settings-section" aria-labelledby="sec-local">
-      <h2 class="sec-title" id="sec-local">offline backup</h2>
-      <div class="action-grid">
-        <button type="button" class="metro-btn" id="btn-export-json">export json</button>
-        <label class="metro-btn file-label" for="import-json-file">import json</label>
-        <input type="file" id="import-json-file" accept="application/json,.json" hidden />
-      </div>
-    </section>
+      <!-- Credentials & Danger Zone -->
+      <section class="sec-block" aria-labelledby="sec-cred">
+        <h2 class="sec-heading" id="sec-cred">device credentials</h2>
+        <button type="button" class="metro-btn danger" id="btn-clear-cred">clear local token &amp; gist id</button>
+      </section>
+    </div>
   </main>
 
   <WpNavBar />
