@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wp-os-v5';
+const CACHE_NAME = 'wp-os-v6';
 const PRECACHE_URLS = [
   '/',
   '/2048/',
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
   '/notes/',
   '/focus/',
   '/snake/',
+  '/settings/',
   '/sh/',
   '/manifest.webmanifest',
   '/icon.svg',

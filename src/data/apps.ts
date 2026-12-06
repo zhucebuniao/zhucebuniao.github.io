@@ -114,6 +114,17 @@ export const APPS: AppEntry[] = [
     defaultPinned: true,
   },
   {
+    id: 'settings',
+    title: 'Settings',
+    subtitle: 'GitHub Gist cloud sync & backup',
+    href: '/settings/',
+    icon: '⚙',
+    tileSize: 'sm',
+    variant: 'dark',
+    kind: 'app',
+    defaultPinned: true,
+  },
+  {
     id: 'sh',
     title: 'Terminal',
     subtitle: 'wp / sh command console',
@@ -156,7 +167,7 @@ export const APPS: AppEntry[] = [
     tileSize: 'sm',
     variant: 'accent-btn',
     kind: 'action',
-    defaultPinned: true,
+    defaultPinned: false,
     action: 'toggle-accent',
   },
   {

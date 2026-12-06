@@ -1,0 +1,114 @@
+---
+import '../styles/settings.css';
+import WpNavBar from '../components/WpNavBar.astro';
+---
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" id="meta-theme-color" content="#0050ef" />
+  <title>settings · WP</title>
+  <meta name="description" content="WP Web OS Settings & Private GitHub Gist Cloud Sync" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+</head>
+<body>
+  <main class="settings-shell">
+    <header class="settings-header">
+      <h1 class="settings-title">settings</h1>
+      <span class="sync-badge" id="last-sync-badge">not synced</span>
+    </header>
+
+    <!-- Local Data Overview -->
+    <section class="settings-section" aria-labelledby="sec-overview">
+      <h2 class="sec-title" id="sec-overview">local snapshot</h2>
+      <div class="stat-grid">
+        <div class="stat-item">
+          <span class="stat-val" id="ov-notes">0</span>
+          <span class="stat-lbl">notes</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-val" id="ov-focus">0m</span>
+          <span class="stat-lbl">focus</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-val" id="ov-2048">0</span>
+          <span class="stat-lbl">2048 best</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-val" id="ov-snake">0</span>
+          <span class="stat-lbl">snake best</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Private GitHub Gist Cloud Sync -->
+    <section class="settings-section" aria-labelledby="sec-gist">
+      <h2 class="sec-title" id="sec-gist">github gist cloud sync</h2>
+      <p class="sec-desc">
+        Sync notes, focus log, game high scores, theme &amp; tile layout across devices via a private GitHub Gist (<code>wp-os-backup.json</code>). Token is stored only on this device.
+      </p>
+
+      <div class="field-group">
+        <label class="field-label" for="gist-token">GITHUB TOKEN (PAT · GIST SCOPE ONLY)</label>
+        <div class="input-row">
+          <input
+            type="password"
+            id="gist-token"
+            class="metro-input"
+            placeholder="ghp_... or github_pat_..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" class="metro-btn" id="toggle-token-vis" aria-pressed="false">show</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="gist-id">PRIVATE GIST ID (OPTIONAL · AUTO-CREATED / AUTO-FOUND)</label>
+        <div class="input-row">
+          <input
+            type="text"
+            id="gist-id"
+            class="metro-input"
+            placeholder="leave blank on first push or pull"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" class="metro-btn" id="btn-find-gist">locate</button>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button type="button" class="metro-btn primary" id="btn-push">↑ push to cloud</button>
+        <button type="button" class="metro-btn accent-outline" id="btn-pull">↓ pull from cloud</button>
+      </div>
+
+      <div class="sub-actions">
+        <button type="button" class="text-btn" id="btn-save-cfg">save config</button>
+        <button type="button" class="text-btn danger" id="btn-clear-cfg">clear token</button>
+      </div>
+
+      <p class="status-box" id="sync-status" aria-live="polite">Ready. Create a PAT with only "Gists" read/write permission.</p>
+    </section>
+
+    <!-- Offline Local JSON Backup -->
+    <section class="settings-section" aria-labelledby="sec-local">
+      <h2 class="sec-title" id="sec-local">offline backup</h2>
+      <div class="action-grid">
+        <button type="button" class="metro-btn" id="btn-export-json">export json</button>
+        <label class="metro-btn file-label" for="import-json-file">import json</label>
+        <input type="file" id="import-json-file" accept="application/json,.json" hidden />
+      </div>
+    </section>
+  </main>
+
+  <WpNavBar />
+
+  <script>
+    import '../scripts/settings.ts';
+  </script>
+</body>
+</html>

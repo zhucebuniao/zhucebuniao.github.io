@@ -16,6 +16,8 @@ const ROUTES: Record<string, string> = {
   notes: '/notes/',
   focus: '/focus/',
   snake: '/snake/',
+  settings: '/settings/',
+  sync: '/settings/',
 };
 
 function applyAccent(idx: number) {
@@ -96,7 +98,7 @@ function runCommand(raw: string) {
 
   if (head === 'help' || head === '?') {
     appendLine(
-      'commands:\n  ls | stats | clear\n  open <app>  (or direct: 2048, cube, snake, notes, focus, projects, start)\n  accent <cobalt|emerald|crimson|amber|magenta|teal|next>',
+      'commands:\n  ls | stats | clear\n  open <app>  (or direct: 2048, cube, snake, notes, focus, projects, settings, start)\n  accent <cobalt|emerald|crimson|amber|magenta|teal|next>',
     );
     return;
   }
@@ -107,7 +109,7 @@ function runCommand(raw: string) {
   }
 
   if (head === 'ls') {
-    appendLine(Object.keys(ROUTES).filter((k) => k !== 'home').join('   '));
+    appendLine(Object.keys(ROUTES).filter((k) => k !== 'home' && k !== 'sync').join('   '));
     return;
   }
 
